@@ -83,3 +83,10 @@ See the [Document AI quickstart](https://docs.sarvam.ai/doc-ai/getting-started/q
 
 
 Interview audio uses the same server-side `SARVAM_API_KEY` as question generation. The app sends Maya’s introduction or current question to Bulbul only when a student plays it or enables auto-play. See the [Bulbul text-to-speech API reference](https://docs.sarvam.ai/api-reference/text-to-speech/convert).
+
+
+## Microphone and Sarvam quiz troubleshooting
+
+If the embedded preview blocks the microphone, open the app in its own Chrome or Edge tab. Allow microphone access in the site's browser settings. On Windows, also check **Settings → Privacy & security → Microphone** and allow the browser to access your microphone. You can type answers whenever browser speech recognition is unavailable.
+
+The quiz shows a sample option when the server has no Sarvam key. Set `SARVAM_API_KEY` in the server environment or your local ignored `.env`, then restart the server to enable generation. Keep the key out of the frontend, GitHub, and chat.

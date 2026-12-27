@@ -19,6 +19,27 @@ type SpeechRecognizer = {
 };
 type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognizer; webkitSpeechRecognition?: new () => SpeechRecognizer };
 
+function microphoneIssue(supported: boolean) {
+  if (!window.isSecureContext) return 'Microphone access needs HTTPS or localhost.';
+  const doc = document as Document & {
+    permissionsPolicy?: { allowsFeature: (name: string) => boolean };
+    featurePolicy?: { allowsFeature: (name: string) => boolean };
+  };
+  if ((doc.permissionsPolicy ?? doc.featurePolicy)?.allowsFeature('microphone') === false) {
+    return 'This preview blocks microphone access. Open PrepRoom AI in its own browser tab.';
+  }
+  if (!supported) return 'Speech recognition is unavailable in this browser. Try Chrome or Edge, or type your answer.';
+  return '';
+}
+
+const microphoneErrors: Record<string, string> = {
+  'not-allowed': 'Microphone permission was denied. Allow it in your browser’s site settings, then try again.',
+  'service-not-allowed': 'The browser’s speech service is blocked. Try Chrome or Edge in its own tab, or type your answer.',
+  'audio-capture': 'No working microphone was found. Check your input device and Windows microphone settings.',
+  'no-speech': 'No speech was detected. Try again and speak after the recording indicator appears.',
+  network: 'The browser’s speech service could not connect. Try again or type your answer.',
+};
+
 export type InterviewClock = { startedAt: number | null; elapsed: number };
 
 function InterviewTimer({ clock }: { clock: InterviewClock }) {
@@ -60,6 +81,7 @@ export function InterviewRoom({ question, index, total, retry, credits, language
   const questionTitle = useRef<HTMLHeadingElement>(null);
   const browser = window as SpeechWindow;
   const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+  const micIssue = microphoneIssue(Boolean(Recognizer));
 
   useEffect(() => {
     return () => {
@@ -110,7 +132,8 @@ export function InterviewRoom({ question, index, total, retry, credits, language
       recognition.current?.stop();
       return;
     }
-    if (!Recognizer || speaking || loadingAudio || busy) return;
+    if (!Recognizer || micIssue || introducing || busy) return;
+    audio.stop();
     setVoiceMessage('');
     try {
       const instance = new Recognizer();
@@ -126,14 +149,20 @@ export function InterviewRoom({ question, index, total, retry, credits, language
       instance.onaudioend = () => setRecording(false);
       instance.onend = () => { recognition.current = null; setListening(false); setRecording(false); };
       instance.onerror = event => {
-        setVoiceMessage(event.error === 'not-allowed'
-          ? 'Microphone access was denied. Allow access in your browser or type your answer below.'
-          : 'Speech recognition could not finish. Try again or type your answer below.');
+        instance.onresult = instance.onerror = instance.onend = instance.onaudiostart = instance.onaudioend = null;
+        recognition.current = null;
+        setListening(false);
+        setRecording(false);
+        instance.abort();
+        setVoiceMessage(microphoneErrors[event.error] ?? 'Speech recognition could not finish. Try again or type your answer.');
       };
-      instance.start();
       recognition.current = instance;
       setListening(true);
+      instance.start();
     } catch {
+      recognition.current = null;
+      setListening(false);
+      setRecording(false);
       setVoiceMessage('The microphone could not start. You can type your answer below.');
     }
   }
@@ -172,14 +201,15 @@ export function InterviewRoom({ question, index, total, retry, credits, language
             {speaking ? 'Stop audio' : loadingAudio ? 'Cancel audio' : audio.played ? introducing ? 'Replay introduction' : 'Replay question' : introducing ? 'Hear introduction' : 'Hear question'}
           </button>
           <button className="button audio-toggle" onClick={toggleAutoPlay} aria-pressed={autoPlay} disabled={listening || busy}>Auto-play</button>
-          <button className={'button mic-button ' + (listening ? 'recording' : '')} onClick={toggleMic} disabled={introducing || !Recognizer || speaking || loadingAudio || busy} aria-pressed={listening}>{listening ? <MicOff size={17} /> : <Mic size={17} />} {listening ? 'Stop microphone' : 'Use microphone'}</button>
+          <button className={'button mic-button ' + (listening ? 'recording' : '')} onClick={toggleMic} disabled={introducing || Boolean(micIssue) || busy} aria-pressed={listening}>{listening ? <MicOff size={17} /> : <Mic size={17} />} {listening ? 'Stop microphone' : 'Use microphone'}</button>
         </div>
         {listening && <p className="video-status" role="status">{recording ? 'Stop the microphone before submitting your answer.' : 'Waiting for microphone audio…'}</p>}
         {loadingAudio && <p className="video-status" role="status">Preparing audio…</p>}
         {audio.message && <p className="video-status" role="status">{audio.message}</p>}
         {audio.useDeviceVoice && !speaking && !loadingAudio && <button className="text-button device-voice" type="button" onClick={audio.useDeviceVoice} disabled={listening || busy}>Use device voice</button>}
         {voiceMessage && <p className="video-status" role="status">{voiceMessage}</p>}
-        {!Recognizer && <p className="video-status">Speech recognition is unavailable in this browser. You can type your answer.</p>}
+        {!introducing && micIssue && <p className="video-status">{micIssue} {window.self !== window.top && <a href={window.location.href} target="_blank" rel="noreferrer">Open in a new tab</a>}</p>}
+        {!introducing && !micIssue && window.self !== window.top && <p className="video-status">If microphone access is blocked here, <a href={window.location.href} target="_blank" rel="noreferrer">open in a new tab</a>.</p>}
       </div>
       <div className="room-answer">
         {introducing ? <>

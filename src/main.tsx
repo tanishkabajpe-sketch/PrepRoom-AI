@@ -28,6 +28,7 @@ function App() {
   const [retryIndex, setRetryIndex] = useState<number | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [source, setSource] = useState<Session['source'] | null>(null);
+  const [sarvamConfigured, setSarvamConfigured] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const index = retryIndex ?? attempts.length;
@@ -42,6 +43,10 @@ function App() {
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [screen, stage, quizIndex, index]);
+
+  useEffect(() => {
+    void api<{ sarvamConfigured: boolean }>('capabilities').then(result => setSarvamConfigured(result.sarvamConfigured)).catch(() => {});
+  }, []);
 
   function start(type?: string, isDemo = false) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -175,7 +180,7 @@ function App() {
         <ol className="stepper" aria-label="Practice progress">{steps.map((label, i) => <li key={label} aria-current={i === screenStep[screen] ? 'step' : undefined} className={i === screenStep[screen] ? 'active' : i < screenStep[screen] ? 'complete' : ''}><span>{i < screenStep[screen] ? <Check size={13} /> : i + 1}</span>{label}</li>)}</ol>
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
-      {screen === 'setup' && <SetupFlow stage={stage} setup={setup} change={patch => setSetup(current => ({ ...current, ...patch }))} changeTasks={update => setSetup(current => ({ ...current, tasks: update(current.tasks) }))} next={nextSetup} skipQuiz={() => { setError(''); setScreen('briefing'); }} back={() => { setError(''); if (stage > 0) setStage(stage - 1); else goHome(); }} busy={busy} />}
+      {screen === 'setup' && <SetupFlow stage={stage} setup={setup} change={patch => setSetup(current => ({ ...current, ...patch }))} changeTasks={update => setSetup(current => ({ ...current, tasks: update(current.tasks) }))} next={nextSetup} sarvamConfigured={sarvamConfigured} skipQuiz={() => { setError(''); setScreen('briefing'); }} back={() => { setError(''); if (stage > 0) setStage(stage - 1); else goHome(); }} busy={busy} />}
       {screen === 'warmup' && quiz && <Warmup questions={quiz.questions} index={quizIndex} result={quizResults[quizIndex]} credits={credits} score={quizResults.filter(result => result.choice === result.correct).length} source={quiz.source} check={checkAnswer} next={nextQuiz} busy={busy} />}
       {screen === 'quest-results' && quiz && <QuestResults results={quizResults} total={quiz.questions.length} credits={credits} next={() => setScreen('briefing')} />}
       {screen === 'briefing' && <Briefing setup={setup} credits={credits} demo={demo} start={enterInterview} busy={busy} />}
