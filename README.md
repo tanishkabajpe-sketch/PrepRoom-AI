@@ -22,17 +22,23 @@ npm start
 
 ## Try the sample journey
 
-- Choose **Start practicing** to set up a job, internship, or college club interview. You can enter your own prompt, upload a `.txt` or `.md` task, or continue without a task. The task becomes the second interview question when provided.
-- Answer three warm-up questions. Each correct answer earns one hint credit. **Try a demo** on the landing page goes straight to a prefilled briefing and includes one credit.
-- In the room, **Hear question** uses browser speech synthesis. **Use microphone** turns speech into an editable draft using browser speech recognition, when supported and granted microphone permission. Try Chrome or Edge over HTTPS or localhost, or type answers in any supported browser. Speech processing may depend on the browser’s own service. PrepRoom AI sends text answers to the sample API and has no audio storage.
+- Choose **Start Practice** to set an interview type, domain, role, language, duration, and experience level. Add up to five assignment descriptions or skip task setup. Drop a JPG, PNG, or PDF onto a task or browse for the file. Sarvam Document AI fills the editor when extraction succeeds. Review, edit, and confirm the text. You can also type the assignment yourself or keep the attachment as a preview only.
+- Start **PrepRoom Quest** with one free hint coin. Generate five questions with Sarvam 105B, play the sample quiz, or skip to the interview briefing. Each correct answer earns another coin. The results show the score and topics to revise.
+- In the room, read or listen to Maya’s introduction, then choose **Start interview**. The timer tracks elapsed time and stops when you pause. **Hear introduction** and **Hear question** request audio from Sarvam Bulbul. Turn on **Auto-play** to hear each new question automatically. Replay reuses the clip in the browser. If Bulbul fails, you can read the question or use device speech where supported. **Use microphone** turns speech into an editable draft using browser speech recognition, when supported and granted microphone permission. Try Chrome or Edge over HTTPS or localhost, or type answers in any supported browser. Speech processing may depend on the browser’s own service. PrepRoom AI sends text answers to the sample API and has no audio storage.
 - Review the sample score, per-question notes, and your original answers. Retrying a question replaces its recorded answer and updates the report. Practice state lives in the current tab and resets on reload.
 
 ## Backend API
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/api/warmup` | List warm-up questions |
+| GET | `/api/warmup` | List general warm-up questions |
+| POST | `/api/warmup` | Get the original sample warm-up |
+| POST | `/api/documents` | Submit one raw JPG, PNG, or PDF to Document AI |
+| GET | `/api/documents/:id` | Poll document status and retrieve the extracted text |
+| POST | `/api/quest` | Generate five Sarvam 105B or sample questions |
+| POST | `/api/quest/:id/answer` | Check the current answer and return its explanation |
 | POST | `/api/warmup/check` | Check a selected option |
+| POST | `/api/interview/speech` | Generate WAV audio with Bulbul for English or Hindi |
 | POST | `/api/session` | Generate Sarvam questions or request sample mode |
 | POST | `/api/follow-up` | Choose a follow-up based on the second answer |
 | POST | `/api/report` | Score answers and generate feedback |
@@ -65,3 +71,15 @@ curl --fail-with-body -sS http://localhost:3000/api/session \
 A successful response has `source: "sarvam"` and two question objects, `opener` and `main`, each with an ID, text, and hint. When a task is supplied, the main question also includes its original text as context. Sample mode uses `mode: "sample"`. The adaptive follow-up and feedback use local rules. The backend sends the setup and task text to Sarvam for question generation.
 
 The integration uses the official [Sarvam quickstart](https://docs.sarvam.ai/api/getting-started/quickstart) and [chat completions reference](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2).
+
+
+## Assignment extraction and quiz generation
+
+Document AI and Sarvam question generation share the server’s `SARVAM_API_KEY`. Uploads up to 10 MB are sent to the Document AI Parse endpoint. The app polls for readable text, flags partial results, and lets students edit and confirm the text. Manual entry and sample interviews and quizzes work without an API key.
+
+Only confirmed descriptions go to the quiz and interview endpoints. Document AI sees the uploaded file itself. Pending document and quiz IDs live in server memory. Users can retry extraction or start a new quiz if the server restarts during practice.
+
+See the [Document AI quickstart](https://docs.sarvam.ai/doc-ai/getting-started/quickstart-api) and [Parse response format](https://docs.sarvam.ai/doc-ai/parse/response-format).
+
+
+Interview audio uses the same server-side `SARVAM_API_KEY` as question generation. The app sends Maya’s introduction or current question to Bulbul only when a student plays it or enables auto-play. See the [Bulbul text-to-speech API reference](https://docs.sarvam.ai/api-reference/text-to-speech/convert).
