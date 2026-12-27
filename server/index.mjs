@@ -23,6 +23,10 @@ function warmupQuestions({ domain = '', tasks } = {}) {
   return typeof domain === 'string' && domain.length <= 100 && task !== null ? makeWarmup(domain.trim(), task) : null;
 }
 
+app.get('/api/capabilities', (_request, response) => {
+  response.set('Cache-Control', 'no-store').json({ sarvamConfigured: Boolean(process.env.SARVAM_API_KEY?.trim()) });
+});
+
 app.get('/api/warmup', (_request, response) => response.json(warmupQuestions().map(({ correct, explanation, ...question }) => question)));
 app.post('/api/warmup', (request, response) => {
   const questions = warmupQuestions(request.body ?? {});

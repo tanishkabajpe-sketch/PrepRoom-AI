@@ -38,9 +38,9 @@ function ScenarioSummary({ setup }: { setup: Setup }) {
   </>;
 }
 
-export function SetupFlow({ stage, setup, change, changeTasks, next, skipQuiz, back, busy }: {
+export function SetupFlow({ stage, setup, change, changeTasks, next, skipQuiz, back, busy, sarvamConfigured }: {
   stage: number; setup: Setup; change: (patch: Partial<Setup>) => void; changeTasks: (update: (tasks: InterviewTask[]) => InterviewTask[]) => void;
-  next: (mode?: 'sarvam' | 'sample') => void; skipQuiz: () => void; back: () => void; busy: boolean;
+  next: (mode?: 'sarvam' | 'sample') => void; skipQuiz: () => void; back: () => void; busy: boolean; sarvamConfigured?: boolean;
 }) {
   const domains = domainsFor(setup.type);
   const organizationLabel = {
@@ -48,6 +48,7 @@ export function SetupFlow({ stage, setup, change, changeTasks, next, skipQuiz, b
     'College Admission Interview': 'College or university name',
     'Custom Interview': 'Organization name',
   }[setup.type] ?? 'Company name';
+  const hasSarvam = sarvamConfigured !== false;
   const hasTasks = setup.tasks.some(task => task.file || task.text.trim());
   const tasksReady = setup.tasks.every(task => (!task.file && !task.text.trim()) || task.confirmed);
   const valid = [Boolean(setup.type), domains.includes(setup.domain), Boolean(setup.organization.trim() && setup.role.trim()), tasksReady, tasksReady][stage];
@@ -85,15 +86,15 @@ export function SetupFlow({ stage, setup, change, changeTasks, next, skipQuiz, b
       {stage === 3 && <TaskEntry tasks={setup.tasks} language={setup.language} change={changeTasks} />}
       {stage === 4 && <ScenarioSummary setup={setup} />}
       {stage === 3 && !tasksReady && <p className="assignment-note">Confirm each task’s text, keep the attachment as a preview, or remove the task to continue.</p>}
-      {stage === 4 && <p className="assignment-note" role={busy ? 'status' : undefined}>{busy ? 'Preparing your five warm-up questions…' : 'You start with one free hint coin. The Sarvam quiz uses your domain and confirmed task text.'}</p>}
+      {stage === 4 && <p className="assignment-note" role={busy ? 'status' : undefined}>{busy ? 'Preparing your five warm-up questions…' : hasSarvam ? 'You start with one free hint coin. The Sarvam quiz uses your domain and confirmed task text.' : 'This server needs a Sarvam API key to generate a quiz. Play the sample quiz or skip with your free hint coin.'}</p>}
       <div className="flow-actions">
         <button className="button secondary" type="button" onClick={back} disabled={busy}><ArrowLeft size={17} /> Back</button>
         <div className="task-actions">
           {stage === 4 && <>
             <button className="button secondary" type="button" onClick={skipQuiz} disabled={busy}>Skip quiz</button>
-            <button className="button secondary" type="button" onClick={() => next('sample')} disabled={!valid || busy}>Play sample quiz</button>
+            <button className={'button ' + (hasSarvam ? 'secondary' : 'primary')} type="button" onClick={() => next('sample')} disabled={!valid || busy}>Play sample quiz</button>
           </>}
-          <button className="button primary" disabled={!valid || busy}>{stage === 4 ? busy ? 'Loading…' : 'Generate quiz with Sarvam' : stage === 3 && !hasTasks ? 'Skip for now' : 'Next'} <ArrowRight size={17} /></button>
+          {(stage !== 4 || hasSarvam) && <button className="button primary" disabled={!valid || busy}>{stage === 4 ? busy ? 'Loading…' : 'Generate quiz with Sarvam' : stage === 3 && !hasTasks ? 'Skip for now' : 'Next'} <ArrowRight size={17} /></button>}
         </div>
       </div>
     </form>
