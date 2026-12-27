@@ -29,18 +29,82 @@ const domainPrompt = {
   'Campus & Community': ['How have you kept a group organized when people had different priorities?', 'Describe how you made responsibilities clear and how the group responded.'],
 };
 
-export function makeSession({ type, role, domain, organization, task }) {
+const domainFocus = new Map(Object.entries({
+  Technical: 'test one hypothesis against a reproducible example',
+  'Software Development': 'reproduce the issue and test the smallest affected component',
+  Cultural: 'ask the audience what would make the activity welcoming',
+  'Event Organizing': 'confirm the audience, venue constraints, and event timeline',
+  Management: 'confirm who owns each deliverable and when it is due',
+  Design: 'validate user needs before selecting a design direction',
+  Marketing: 'define the target audience and choose a success metric',
+  Finance: 'check the figures and identify the assumptions behind them',
+  'Human Resources': 'clarify the people involved and the applicable policy',
+  'Engineering & Technology': 'define the problem and test your assumptions',
+  'Arts & Humanities': 'support your interpretation with an example from the material',
+  'Business & Economics': 'compare the costs, benefits, and assumptions of each option',
+  'Science & Mathematics': 'check your assumptions against evidence or a worked example',
+  Business: 'compare the constraints and expected outcome of each option',
+  Creative: 'clarify the audience and test a draft against the brief',
+  Leadership: 'agree on responsibilities and how the team will measure progress',
+}));
+
+export function readTaskContext(tasks, legacyTask = '') {
+  if (tasks === undefined) return typeof legacyTask === 'string' && legacyTask.length <= 3500 ? legacyTask.trim() : null;
+  if (!Array.isArray(tasks) || tasks.length > 5 || !tasks.every(task => typeof task === 'string' && task.length <= 3500)) return null;
+  const descriptions = tasks.map(task => task.trim()).filter(Boolean);
+  return descriptions.length > 1
+    ? descriptions.map((task, index) => `Task ${index + 1}: ${task}`).join('\n\n')
+    : descriptions[0] ?? '';
+}
+
+export function makeWarmup(domain, task) {
+  if (!domain) return warmup;
+  const focus = domainFocus.get(domain) ?? 'clarify what success looks like before choosing an approach';
+  const domainQuestion = {
+    id: 'domain',
+    text: `What is a useful first step when explaining your approach to a ${domain} problem?`,
+    options: ['Commit to the first solution that comes to mind', `Explain how you would ${focus}`, 'Describe the tools you know and move on', 'Wait until the end to mention the goal'],
+    correct: 1,
+    explanation: `For ${domain}, a practical starting point is to ${focus}.`,
+  };
+  const taskQuestion = {
+    id: 'assignment',
+    text: `How should you connect your assignment to your ${domain} interview answer?`,
+    context: task,
+    options: ['Read the assignment aloud without explaining your approach', 'Describe a past project without referring to the brief', `Identify the assignment’s requirements, then show how you would ${focus}`, 'Start with the final result and omit your decisions'],
+    correct: 2,
+    explanation: 'Pick a concrete requirement from the assignment. Explain how it informs your approach and how you would check the result.',
+  };
+  return [warmup[0], domainQuestion, task ? taskQuestion : warmup[2]];
+}
+
+export function makeSession({ type, role, domain, organization, task, language }) {
   const roleName = role.trim().slice(0, 100);
   const target = organization.trim().slice(0, 100);
-  const activity = task.trim().slice(0, 3500);
-  const [text, hint] = Object.hasOwn(domainPrompt, domain) ? domainPrompt[domain] : domainPrompt.Business;
-  const intro = type === 'Campus club'
+  const focus = domainFocus.get(domain);
+  const [text, hint] = focus
+    ? [`Describe how you would approach a problem in ${domain} as ${roleName}. What would you do first?`, `One way to start is to ${focus}.`]
+    : Object.hasOwn(domainPrompt, domain) ? domainPrompt[domain] : domainPrompt.Business;
+  if (language === 'Hindi') {
+    return {
+      opener: { id: 'intro', text: `${target} में ${roleName} की भूमिका या अवसर में आपकी रुचि क्यों है?`, hint: 'इस अवसर से जुड़ा अपना कोई अनुभव या कौशल बताइए।' },
+      main: {
+        id: task ? 'practice-task' : 'practice',
+        text: task ? `${domain} के संदर्भ में आप दिए गए असाइनमेंट पर कैसे काम करेंगे?` : `${domain} में किसी समस्या को हल करने के लिए आप सबसे पहले क्या करेंगे?`,
+        hint: 'लक्ष्य बताइए, पहले दो कदम समझाइए और बताइए कि आप नतीजे की जाँच कैसे करेंगे।',
+        ...(task && { context: task }),
+      },
+    };
+  }
+  const intro = ['Campus club', 'College Club Interview'].includes(type)
     ? `Why would you like to join ${target} as ${roleName}, and what would you bring to the team?`
-    : `Tell me a little about yourself and why the ${roleName} opportunity at ${target} interests you.`;
+    : type === 'College Admission Interview'
+      ? `Why are you applying to ${target} as a ${roleName}, and what would you like to explore there?`
+      : `Tell me a little about yourself and why the ${roleName} opportunity at ${target} interests you.`;
   return {
     opener: { id: 'intro', text: intro, hint: 'Connect one relevant experience or skill to your reason for applying.' },
-    main: activity
-      ? { id: 'practice-task', text: 'Walk me through how you would approach the interview task you provided.', hint: 'State the goal, outline your first two steps, then explain how you would check your result.', context: activity }
+    main: task
+      ? { id: 'practice-task', text: `How would you approach the assignment below in the context of ${domain}?`, hint: focus ? `Start with the assignment’s goal, then explain how you would ${focus}.` : 'State the goal, outline your first two steps, then explain how you would check your result.', context: task }
       : { id: 'practice', text, hint },
   };
 }
