@@ -1,0 +1,78 @@
+import { ArrowDown, ArrowRight, AudioLines, BriefcaseBusiness, ChartNoAxesColumnIncreasing, CirclePlay, GraduationCap, Lightbulb, Mic, Sparkles, UsersRound, Zap } from 'lucide-react';
+
+export const interviewTypes = [
+  { title: 'Job interview', description: 'Practice for full-time roles and placement interviews across domains.', icon: BriefcaseBusiness, color: 'purple' },
+  { title: 'Internship', description: 'Get comfortable talking about your projects, skills, and potential.', icon: GraduationCap, color: 'mint' },
+  { title: 'Campus club', description: 'Prepare for student clubs, committees, and leadership selections.', icon: UsersRound, color: 'peach' },
+];
+
+export function Brand() {
+  return <span className="brand"><span className="brand-icon"><AudioLines size={19} strokeWidth={2.4} /></span> PrepRoom<span className="brand-accent"> AI</span></span>;
+}
+
+export function Landing({ start, demo }: { start: (type?: string) => void; demo: () => void }) {
+  return <>
+    <header className="site-header">
+      <div className="container nav-inner">
+        <a className="brand-link" href="#home" aria-label="PrepRoom AI home"><Brand /></a>
+        <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#interview-types">Interview types</a></nav>
+        <button className="button primary nav-cta" onClick={() => start()}>Start practicing <ArrowRight size={16} /></button>
+      </div>
+    </header>
+    <main>
+      <section className="hero" id="home">
+        <div className="container hero-grid">
+          <div className="hero-content">
+            <span className="pill hero-pill"><Sparkles size={14} strokeWidth={2.2} /> YOUR AI INTERVIEW PRACTICE SPACE</span>
+            <h1>Practice today.<br /> <span>Show up ready.</span></h1>
+            <p>Build real interview confidence with voice-based mock interviews, a quick warm-up game, and feedback you can put into practice.</p>
+            <div className="hero-actions">
+              <button className="button primary" onClick={() => start()}>Start practicing <ArrowRight size={19} /></button>
+              <button className="button secondary" onClick={demo}><CirclePlay size={20} /> Try a demo</button>
+            </div>
+            <div className="hero-foot"><GraduationCap size={18} /> Built for students and early-career applicants</div>
+          </div>
+          <div className="hero-art">
+            <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
+            <Sparkles className="art-sparkle" size={28} strokeWidth={1.5} aria-hidden="true" />
+            <div className="mock-window">
+              <div className="mock-top"><span><span className="mock-icon"><AudioLines size={16} /></span> Interview Room</span><span className="live"><i /> PRACTICE MODE</span></div>
+              <div className="mock-photo">
+                <img src="/coach.webp" alt="Maya, the sample virtual interviewer" fetchPriority="high" />
+                <span className="mock-person"><i /> Maya <b>·</b> AI Interviewer</span>
+              </div>
+              <div className="mock-controls">
+                <span className="mock-counter">QUESTION 1 OF 3</span>
+                <div className="mock-mic" aria-hidden="true"><Mic size={18} /></div>
+                <span className="mock-voice"><AudioLines size={17} /> Voice practice</span>
+              </div>
+            </div>
+            <div className="floating-hint"><span><Lightbulb size={20} /></span><div><strong>+1 hint credit</strong><small>Warm-up reward</small></div></div>
+          </div>
+        </div>
+      </section>
+      <section className="features" id="how-it-works">
+        <div className="container">
+          <div className="section-heading"><span className="eyebrow">HOW IT WORKS</span><h2>From warm-up to walkthrough</h2><p>A guided practice session, one step at a time.</p></div>
+          <div className="card-grid">
+            <Feature icon={Zap} color="purple" title="Warm up & earn hints">Answer a few quick questions and earn hint credits for the interview.</Feature>
+            <Feature icon={Mic} color="mint" title="Talk it through">Practice out loud with a virtual interviewer and get follow-up questions based on your answers.</Feature>
+            <Feature icon={ChartNoAxesColumnIncreasing} color="peach" title="Review & try again">See what worked, find a specific way to improve, and retry a question while it's fresh.</Feature>
+          </div>
+          <a href="#interview-types" className="section-link">Explore interview types <ArrowDown size={16} /></a>
+        </div>
+      </section>
+      <section className="type-section" id="interview-types">
+        <div className="container">
+          <div className="section-heading"><span className="eyebrow">INTERVIEW TYPES</span><h2>What are you practicing for?</h2><p>Choose the opportunity you want to prepare for.</p></div>
+          <div className="card-grid">{interviewTypes.map(({ title, description, icon: Icon, color }) => <button className="info-card type-card" key={title} onClick={() => start(title)}><span className={'icon-tile ' + color}><Icon size={23} /></span><h3>{title} <ArrowRight size={18} /></h3><p>{description}</p></button>)}</div>
+        </div>
+      </section>
+    </main>
+    <footer className="site-footer"><div className="container"><a className="brand-link" href="#home"><Brand /></a><span>Interview practice demo · Sample data</span></div></footer>
+  </>;
+}
+
+function Feature({ icon: Icon, title, color, children }: { icon: typeof Mic; title: string; color: string; children: string }) {
+  return <article className="info-card"><span className={'icon-tile ' + color}><Icon size={23} /></span><h3>{title}</h3><p>{children}</p></article>;
+}
