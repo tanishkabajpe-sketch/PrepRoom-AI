@@ -24,7 +24,7 @@ npm start
 
 - Choose **Start Practice** to set an interview type, domain, role, language, duration, and experience level. Add up to five assignment descriptions or skip task setup. Drop a JPG, PNG, or PDF onto a task or browse for the file. Sarvam Document AI fills the editor when extraction succeeds. Review, edit, and confirm the text. You can also type the assignment yourself or keep the attachment as a preview only.
 - Start **PrepRoom Quest** with one free hint coin. Generate five questions with Sarvam 105B, play the sample quiz, or skip to the interview briefing. Each correct answer earns another coin. The results show the score and topics to revise.
-- In the room, read or listen to Maya’s introduction, then choose **Start interview**. The timer tracks elapsed time and stops when you pause. **Hear introduction** and **Hear question** request audio from Sarvam Bulbul. Turn on **Auto-play** to hear each new question automatically. Replay reuses the clip in the browser. If Bulbul fails, you can read the question or use device speech where supported. **Use microphone** turns speech into an editable draft using browser speech recognition, when supported and granted microphone permission. Try Chrome or Edge over HTTPS or localhost, or type answers in any supported browser. Speech processing may depend on the browser’s own service. PrepRoom AI sends text answers to the sample API and has no audio storage.
+- In the room, read or listen to Maya’s introduction, then choose **Start interview**. The timer tracks elapsed time and stops when you pause. **Hear introduction** and **Hear question** request audio from Sarvam Bulbul. Turn on **Auto-play** to hear each new question automatically. Replay reuses the clip in the browser. If Bulbul fails, you can read the question or use device speech where supported. **Use microphone** requests permission and records in the browser. Stop to send the clip to Sarvam Saaras, or cancel to discard it. Recordings automatically stop and send at 29 seconds. Review and edit the transcript before submitting. You can type at any time when recording is idle.
 - Review the sample score, per-question notes, and your original answers. Retrying a question replaces its recorded answer and updates the report. Practice state lives in the current tab and resets on reload.
 
 ## Backend API
@@ -90,3 +90,11 @@ Interview audio uses the same server-side `SARVAM_API_KEY` as question generatio
 If the embedded preview blocks the microphone, open the app in its own Chrome or Edge tab. Allow microphone access in the site's browser settings. On Windows, also check **Settings → Privacy & security → Microphone** and allow the browser to access your microphone. You can type answers whenever browser speech recognition is unavailable.
 
 The quiz shows a sample option when the server has no Sarvam key. Set `SARVAM_API_KEY` in the server environment or your local ignored `.env`, then restart the server to enable generation. Keep the key out of the frontend, GitHub, and chat.
+
+
+Saaras uses the backend’s `SARVAM_API_KEY` and transcribes in the selected English or Hindi. PrepRoom AI holds audio in memory only as needed to record, send, and transcribe it. It does not write recordings to disk or save them with feedback. Audio sent to Sarvam is subject to its data handling policies. [Sarvam speech-to-text API](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe)
+
+
+## Demo profiles and dashboard
+
+Open **Login** from the landing page to create or reopen a demo profile using an example email. **Continue as Guest** starts practice immediately. Demo profiles use browser storage and have no passwords or server accounts. The dashboard keeps scores and feedback from up to 30 scored interviews per profile in this browser. A retry updates the saved interview. The dashboard does not save microphone audio or answer transcripts.

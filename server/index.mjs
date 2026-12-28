@@ -1,3 +1,4 @@
+import { maxRecordingBytes, recordingTypes, transcribeInterviewAnswer } from './transcription.mjs';
 import { loadEnvFile } from 'node:process';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +91,20 @@ app.post('/api/interview/speech', async (request, response) => {
   const audio = await synthesizeInterviewSpeech(text, language);
   response.set('Cache-Control', 'no-store').type('audio/wav').send(audio);
 });
+app.post('/api/interview/transcribe', express.raw({ type: recordingTypes, limit: maxRecordingBytes, inflate: false }), async (request, response) => {
+  const type = recordingTypes.find(candidate => request.is(candidate));
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  response.once('close', disconnect);
+  try {
+    const transcript = await transcribeInterviewAnswer(request.body, type, request.query.language, controller.signal);
+    if (!controller.signal.aborted) response.set('Cache-Control', 'no-store').json({ transcript });
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    response.off('close', disconnect);
+  }
+});
 app.post('/api/follow-up', (request, response) => {
   const { answer, taskBased, language } = request.body ?? {};
   if (typeof answer !== 'string' || !answer.trim()) return response.status(400).json({ error: 'Add an answer to generate a follow-up.' });
@@ -106,6 +121,7 @@ app.post('/api/report', (request, response) => {
 app.use('/api', (_request, response) => response.status(404).json({ error: 'This sample endpoint does not exist.' }));
 app.use('/api', (error, _request, response, _next) => {
   if (error instanceof SarvamError) return response.status(error.status).json({ error: error.message });
+  if (error.status === 413 && _request.path === '/interview/transcribe') return response.status(413).json({ error: 'This recording is too large. Try a shorter recording or type your answer.' });
   if (error.status === 413) return response.status(413).json({ error: 'This upload is too large. Choose a file up to 10 MB.' });
   response.status(error.status || 500).json({ error: 'The sample server could not process this request.' });
 });
