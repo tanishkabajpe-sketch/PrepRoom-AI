@@ -59,7 +59,6 @@ svg { flex: none; vertical-align: middle; }
 .nav-cta { min-height: 39px; padding: 8px 12px; }
 
 .hero { position: relative; isolation: isolate; overflow: hidden; border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 83% 49%, #33262a 0%, #211d1f 40%, transparent 68%), var(--night); }
-.hero::before { content: ""; position: absolute; z-index: -1; inset: 0; background-image: linear-gradient(#e5babe12 1px, transparent 1px), linear-gradient(90deg, #e5babe12 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(ellipse at 85% 45%, #000 2%, transparent 65%); pointer-events: none; }
 .hero-grid { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: clamp(25px, 5vw, 78px); align-items: center; min-height: 542px; padding-block: 68px 75px; }
 .hero-content { position: relative; z-index: 1; }
 .eyebrow, .pill { display: inline-flex; align-items: center; gap: 7px; color: var(--dusty-pink); font-size: 10px; line-height: 1.35; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
@@ -333,12 +332,31 @@ textarea { resize: vertical; }
 .hero {
   background: linear-gradient(115deg, #151415 5%, #211a1d 59%, #352825);
 }
-.hero::before {
+.hero-scene {
+  position: absolute;
+  z-index: -1;
   inset: -22px 0 -22px 21%;
-  background: linear-gradient(90deg, #211a1d, #211a1d8c 19%, #241e2020 49%, #1a141422 84%), url('/editorial-studio.webp') 72% 48% / cover no-repeat;
+  container-type: size;
+  overflow: hidden;
   mask-image: linear-gradient(90deg, transparent 0, #000 26%);
   opacity: .79;
+  pointer-events: none;
 }
+.hero-studio {
+  position: absolute;
+  top: 48%;
+  left: 72%;
+  width: max(100cqw, 150cqh);
+  height: auto;
+  transform: translate(-72%, -48%);
+}
+.hero-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #211a1d, #211a1d8c 19%, #241e2020 49%, #1a141422 84%);
+}
+.hero-lamp { display: none; }
 .hero::after {
   content: "";
   position: absolute;
@@ -389,8 +407,13 @@ textarea { resize: vertical; }
 
 @media (prefers-reduced-motion: no-preference) {
   .hero::after { animation: editorial-light 22s ease-in-out infinite alternate; }
+  .hero-lamp { display: inline; }
+  .hero-lamp-motion {
+    transform-origin: 1301px 13px;
+    animation: lamp-sway 10s ease-in-out infinite;
+  }
   @supports (animation-timeline: scroll()) {
-    .hero::before {
+    .hero-scene {
       animation: editorial-parallax linear both;
       animation-timeline: scroll(root block);
       animation-range: 0px 680px;
@@ -399,14 +422,19 @@ textarea { resize: vertical; }
 }
 @keyframes editorial-light { from { opacity: .64; } to { opacity: 1; } }
 @keyframes editorial-parallax { to { transform: translateY(19px); } }
+@keyframes lamp-sway {
+  0%, 50%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(1deg); }
+  75% { transform: rotate(-1deg); }
+}
 
 @media (max-width: 700px) {
-  .hero::before {
+  .hero-scene {
     inset: 27% 0 -10px 0;
     opacity: .66;
-    background-position: 72% 70%;
     mask-image: linear-gradient(180deg, transparent 1%, #000 39%);
   }
+  .hero-studio { top: 70%; transform: translate(-72%, -70%); }
 }
 
 .type-section { position: relative; isolation: isolate; }
@@ -453,6 +481,16 @@ textarea { resize: vertical; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .account-scene::after { animation: editorial-light 22s ease-in-out infinite alternate; }
+}
+@media (prefers-reduced-motion: no-preference) and (any-hover: hover) and (any-pointer: fine) {
+  .hero-scene, .hero-art::before, .features::before, .account-scene::before {
+    transition: translate 420ms ease-out;
+  }
+  .hero-scene { translate: 0 calc(var(--parallax-y, 0px) * .4); }
+  .hero-art::before, .account-scene::before {
+    translate: var(--parallax-x, 0px) var(--parallax-y, 0px);
+  }
+  .features::before { translate: 0 calc(var(--parallax-y, 0px) * .35); }
 }
 .account-layout {
   display: grid;
