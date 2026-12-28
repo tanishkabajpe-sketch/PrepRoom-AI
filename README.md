@@ -38,6 +38,7 @@ npm start
 | POST | `/api/quest` | Generate five Sarvam 105B or sample questions |
 | POST | `/api/quest/:id/answer` | Check the current answer and return its explanation |
 | POST | `/api/warmup/check` | Check a selected option |
+| POST | `/api/interview/next-question` | Generate one question from the setup, earlier turns, and time remaining |
 | POST | `/api/interview/speech` | Generate WAV audio with Bulbul for English or Hindi |
 | POST | `/api/session` | Generate Sarvam questions or request sample mode |
 | POST | `/api/follow-up` | Choose a follow-up based on the second answer |
@@ -68,7 +69,7 @@ curl --fail-with-body -sS http://localhost:3000/api/session \
   }'
 ```
 
-A successful response has `source: "sarvam"` and two question objects, `opener` and `main`, each with an ID, text, and hint. When a task is supplied, the main question also includes its original text as context. Sample mode uses `mode: "sample"`. The adaptive follow-up and feedback use local rules. The backend sends the setup and task text to Sarvam for question generation.
+A successful response has `source: "sarvam"` and two question objects, `opener` and `main`, each with an ID, text, and hint. When a task is supplied, the main question also includes its original text as context. Sample mode uses `mode: "sample"`. That example uses the original two-question API. In the web app, live mode uses Sarvam 105B Conversations one question at a time.
 
 The integration uses the official [Sarvam quickstart](https://docs.sarvam.ai/api/getting-started/quickstart) and [chat completions reference](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2).
 
@@ -98,3 +99,15 @@ Saaras uses the backend’s `SARVAM_API_KEY` and transcribes in the selected Eng
 ## Demo profiles and dashboard
 
 Open **Login** from the landing page to create or reopen a demo profile using an example email. **Continue as Guest** starts practice immediately. Demo profiles use browser storage and have no passwords or server accounts. The dashboard keeps scores and feedback from up to 30 scored interviews per profile in this browser. A retry updates the saved interview. The dashboard does not save microphone audio or answer transcripts.
+
+
+## Adaptive interviews
+
+Choose **Generate with Sarvam** at the briefing. Live mode sends the setup, confirmed assignment, and submitted questions and answers to Sarvam 105B Conversations for each new turn. The timer excludes pauses. A live interview can run for up to ten questions and closes after you submit your current answer if time has expired. You can end earlier to review the answers already submitted. Pausing during question generation cancels the request and keeps the current answer draft.
+
+Live feedback uses Sarvam 105B to review submitted transcripts. If live analysis fails, the report labels the local scoring fallback. The active interview and full transcripts stay in the current browser session for the report. The demo dashboard stores scores and feedback without the answer transcripts.
+
+
+## Hints and scoring
+
+In live interviews, **Use Hint** requests one short hint from Sarvam 105B for the current question. A credit is deducted after delivery. Previously revealed hints are free to show again, including in a retry. Hint use is recorded separately and is excluded from scoring. Skipped questions are listed without a score. The live report distinguishes missing information from factual errors and uses the question and transcript, without sending microphone recordings or voice metadata to the analysis model.

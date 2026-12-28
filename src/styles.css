@@ -493,3 +493,10 @@ textarea { resize: vertical; }
   .landing-actions .nav-cta { padding-inline: 6px; }
   .landing-actions .nav-cta svg { display: none; }
 }
+.hint-row { flex-wrap: wrap; }
+.report-summary { margin-top: 16px; }
+.report-summary .review-title { margin: 0 0 10px; }
+.report-summary > p, .report-summary li { color: var(--muted); line-height: 1.55; }
+.report-summary .review-notes { margin-top: 12px; }
+.report-summary ul { margin: 7px 0 0; padding-inline-start: 20px; }
+.report-retry { margin-top: 12px; }

@@ -1,13 +1,14 @@
+import { analyzeInterview, generateHint } from './analysis.mjs';
 import { maxRecordingBytes, recordingTypes, transcribeInterviewAnswer } from './transcription.mjs';
 import { loadEnvFile } from 'node:process';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
-import { makeWarmup, readTaskContext, makeSession, makeFollowup, makeReport } from './practice.mjs';
+import { makeWarmup, readTaskContext, makeSession, makeFollowup } from './practice.mjs';
 
 import { documentTypes, maxFileBytes, readDocument, submitDocument } from './documents.mjs';
 import { synthesizeInterviewSpeech } from './voice.mjs';
 import { checkQuestAnswer, startQuest } from './quest.mjs';
-import { generateInterviewQuestions, SarvamError } from './sarvam.mjs';
+import { generateInterviewQuestions, generateInterviewTurn, SarvamError } from './sarvam.mjs';
 
 try {
   loadEnvFile(fileURLToPath(new URL('../.env', import.meta.url)));
@@ -17,7 +18,7 @@ try {
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
-app.use('/api', express.json({ limit: '200kb' }));
+app.use('/api', express.json({ limit: '384kb' }));
 
 function warmupQuestions({ domain = '', tasks } = {}) {
   const task = readTaskContext(tasks);
@@ -66,26 +67,61 @@ app.post('/api/quest/:id/answer', (request, response) => {
   const { questionId, choice } = request.body ?? {};
   response.json(checkQuestAnswer(request.params.id, questionId, choice));
 });
-app.post('/api/session', async (request, response) => {
-  const { type, role, domain, organization, task: legacyTask, tasks, duration = 15, mode = 'sarvam',
-    experience = 'Student or fresher', language = 'English' } = request.body ?? {};
+const maxConversationTurns = 10;
+
+function readScenario(body) {
+  const { type, role, domain, organization, context = '', task: legacyTask, tasks, duration = 15,
+    experience = 'Student or fresher', language = 'English' } = body;
   const task = readTaskContext(tasks, legacyTask);
   const profile = { type, role, domain, organization, experience, language };
-  const valid = Object.values(profile).every(value =>
-    typeof value === 'string' && value.length <= 100 && value.trim());
-  if (!valid || task === null || !Number.isInteger(duration) || duration < 5 || duration > 60 || !['sarvam', 'sample'].includes(mode) || !['English', 'Hindi'].includes(language)) {
-    return response.status(400).json({ error: 'Check your interview setup, experience, language, and task length.' });
+  const valid = Object.values(profile).every(value => typeof value === 'string' && value.length <= 100 && value.trim());
+  if (!valid || task === null || typeof context !== 'string' || context.length > 1000 ||
+    !Number.isInteger(duration) || duration < 5 || duration > 60 || !['English', 'Hindi'].includes(language)) {
+    throw new SarvamError(400, 'Check your interview setup, experience, language, and task length.');
   }
-  for (const field of Object.keys(profile)) profile[field] = profile[field].trim();
+  return {
+    ...Object.fromEntries(Object.entries(profile).map(([field, value]) => [field, value.trim()])),
+    context: context.trim(), task, durationMinutes: duration,
+  };
+}
+
+app.post('/api/session', async (request, response) => {
+  const body = request.body ?? {};
+  const { mode = 'sarvam', conversation } = body;
+  if (!['sarvam', 'sample'].includes(mode)) throw new SarvamError(400, 'Choose a valid interview mode.');
+  const scenario = readScenario(body);
+  if (mode === 'sample') return response.json({ ...makeSession(scenario), source: mode });
+  if (conversation !== true) return response.json({ ...await generateInterviewQuestions(scenario), source: mode });
+  const opener = await generateInterviewTurn(scenario, [], scenario.durationMinutes * 60);
+  response.json({ opener, source: mode, maxTurns: maxConversationTurns });
+});
+
+app.post('/api/interview/next-question', async (request, response) => {
+  const { setup, history, remainingSeconds } = request.body ?? {};
+  const scenario = readScenario(setup ?? {});
+  const validTurn = turn => turn && typeof turn.question === 'string' && turn.question.trim() && turn.question.length <= 1000 &&
+    typeof turn.answer === 'string' && turn.answer.length <= 6000 && (turn.answer.trim() || turn.skipped === true);
+  if (!Array.isArray(history) || history.length < 1 || history.length > maxConversationTurns || !history.every(validTurn) ||
+    !Number.isInteger(remainingSeconds) || remainingSeconds < 0 || remainingSeconds > scenario.durationMinutes * 60) {
+    throw new SarvamError(400, 'The interview history or remaining time is invalid.');
+  }
+
+  if (remainingSeconds === 0 || history.length === maxConversationTurns) return response.json({ question: null });
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  response.once('close', disconnect);
   try {
-    const scenario = { ...profile, task, durationMinutes: duration };
-    const questions = mode === 'sample' ? makeSession(scenario) : await generateInterviewQuestions(scenario);
-    response.json({ ...questions, source: mode });
+    const question = await generateInterviewTurn(scenario, history.map(({ question, answer, skipped }) => ({ question, answer, skipped: skipped === true })), remainingSeconds, { signal: controller.signal });
+    if (!controller.signal.aborted) response.json({
+      question: { ...question, ...(history.length === 1 && scenario.task && { context: scenario.task }) },
+    });
   } catch (error) {
-    if (!(error instanceof SarvamError)) throw error;
-    response.status(error.status).json({ error: error.message });
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    response.off('close', disconnect);
   }
 });
+
 app.post('/api/interview/speech', async (request, response) => {
   const { text, language } = request.body ?? {};
   const audio = await synthesizeInterviewSpeech(text, language);
@@ -106,17 +142,43 @@ app.post('/api/interview/transcribe', express.raw({ type: recordingTypes, limit:
   }
 });
 app.post('/api/follow-up', (request, response) => {
-  const { answer, taskBased, language } = request.body ?? {};
+  const { answer, taskBased, language, skipped } = request.body ?? {};
+  if (skipped === true) return response.json(language === 'Hindi'
+    ? { id: 'followup', text: 'किसी हाल की परियोजना में आपने कौन-सी चुनौती हल की?', hint: 'चुनौती, अपना कदम और नतीजा बताइए।' }
+    : { id: 'followup', text: 'What challenge did you solve in a recent project?', hint: 'Describe the challenge, your action, and the result.' });
   if (typeof answer !== 'string' || !answer.trim()) return response.status(400).json({ error: 'Add an answer to generate a follow-up.' });
   response.json(makeFollowup(answer, taskBased === true, language));
 });
-app.post('/api/report', (request, response) => {
-  const { answers } = request.body ?? {};
-  if (!Array.isArray(answers) || answers.length === 0 || answers.length > 5 || !answers.every(item =>
-    item && typeof item.question?.id === 'string' && typeof item.question?.text === 'string' &&
-    typeof item.answer === 'string' && item.answer.trim() && typeof item.hintUsed === 'boolean'
-  )) return response.status(400).json({ error: 'Complete at least one interview answer to generate feedback.' });
-  response.json(makeReport(answers));
+app.post('/api/interview/hint', async (request, response) => {
+  const { setup, question } = request.body ?? {};
+  const scenario = readScenario(setup ?? {});
+  if (typeof question !== 'string' || !question.trim() || question.length > 1000) {
+    throw new SarvamError(400, 'Provide the current interview question.');
+  }
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  response.once('close', disconnect);
+  try {
+    const hint = await generateHint({ ...scenario, question: question.trim() }, controller.signal);
+    if (!controller.signal.aborted) response.json({ hint });
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    response.off('close', disconnect);
+  }
+});
+app.post('/api/report', async (request, response) => {
+  const { answers, mode = 'sample', setup } = request.body ?? {};
+  if (!['sample', 'sarvam'].includes(mode) || !Array.isArray(answers) || !answers.length || answers.length > maxConversationTurns ||
+    !answers.every(item => item && typeof item.question?.id === 'string' && typeof item.question?.text === 'string' &&
+      item.question.text.trim() && item.question.text.length <= 1000 &&
+      (item.question.context === undefined || (typeof item.question.context === 'string' && item.question.context.length <= 18000)) &&
+      typeof item.answer === 'string' && item.answer.length <= 6000 && typeof item.hintUsed === 'boolean' &&
+      (item.skipped === true ? !item.answer.trim() : item.answer.trim()))) {
+    throw new SarvamError(400, 'Complete or skip at least one interview question to generate feedback.');
+  }
+  const profile = mode === 'sarvam' ? readScenario(setup ?? {}) : {};
+  response.set('Cache-Control', 'no-store').json(await analyzeInterview(answers, profile, mode));
 });
 app.use('/api', (_request, response) => response.status(404).json({ error: 'This sample endpoint does not exist.' }));
 app.use('/api', (error, _request, response, _next) => {
