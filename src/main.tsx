@@ -1,3 +1,4 @@
+import { LanguageSelector, type Language } from './Translations';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, FlaskConical } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
@@ -22,6 +23,7 @@ function App() {
   const [storageWarning, setStorageWarning] = useState(false);
   const profile = accounts.profiles.find(item => item.id === accounts.activeId);
   const sessionId = useRef<string | null>(null);
+  const [readingLanguage, setReadingLanguage] = useState<Language>('en-IN');
   const [stage, setStage] = useState(0);
   const [setup, setSetup] = useState(blankSetup);
   const [demo, setDemo] = useState(false);
@@ -116,6 +118,8 @@ function App() {
     finally { setBusy(false); }
   }
 
+  const translation = { target: readingLanguage, available: sarvamConfigured !== false };
+  const interviewLanguage = setup.language === 'Hindi' ? 'hi-IN' : 'en-IN';
   const practiceContext = { domain: setup.domain, tasks: taskDescriptions(setup.tasks) };
 
   function nextSetup(mode: 'sample' | 'sarvam' = 'sarvam') {
@@ -312,14 +316,16 @@ function App() {
           ? <button className="text-button back-home" onClick={() => { setRetryIndex(null); setError(''); setScreen('feedback'); }} disabled={busy}><ArrowLeft size={15} /> Back to feedback</button>
           : <button className="text-button back-home" onClick={goHome} disabled={busy}><ArrowLeft size={15} /> Back to home</button>}
         <ol className="stepper" aria-label="Practice progress">{steps.map((label, i) => <li key={label} aria-current={i === screenStep[screen] ? 'step' : undefined} className={i === screenStep[screen] ? 'active' : i < screenStep[screen] ? 'complete' : ''}><span>{i < screenStep[screen] ? <Check size={13} /> : i + 1}</span>{label}</li>)}</ol>
+        {(screen === 'warmup' || screen === 'interview' || screen === 'feedback') &&
+          <LanguageSelector value={readingLanguage} change={setReadingLanguage} />}
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {screen === 'setup' && <SetupFlow stage={stage} setup={setup} change={patch => setSetup(current => ({ ...current, ...patch }))} changeTasks={update => setSetup(current => ({ ...current, tasks: update(current.tasks) }))} next={nextSetup} sarvamConfigured={sarvamConfigured} skipQuiz={() => { setError(''); setScreen('briefing'); }} back={() => { setError(''); if (stage > 0) setStage(stage - 1); else goHome(); }} busy={busy} />}
-      {screen === 'warmup' && quiz && <Warmup questions={quiz.questions} index={quizIndex} result={quizResults[quizIndex]} credits={credits} score={quizResults.filter(result => result.choice === result.correct).length} source={quiz.source} check={checkAnswer} next={nextQuiz} busy={busy} />}
+      {screen === 'warmup' && quiz && <Warmup translation={translation} originalLanguage={quiz.source === 'sarvam' ? interviewLanguage : 'en-IN'} questions={quiz.questions} index={quizIndex} result={quizResults[quizIndex]} credits={credits} score={quizResults.filter(result => result.choice === result.correct).length} source={quiz.source} check={checkAnswer} next={nextQuiz} busy={busy} />}
       {screen === 'quest-results' && quiz && <QuestResults results={quizResults} total={quiz.questions.length} credits={credits} next={() => setScreen('briefing')} />}
       {screen === 'briefing' && <Briefing setup={setup} credits={credits} demo={demo} sarvamConfigured={sarvamConfigured} start={enterInterview} busy={busy} />}
-      {screen === 'interview' && questions[index] && <InterviewRoom key={questions[index].id} question={questions[index]} index={index} total={maxTurns} duration={source === 'sarvam' && retryIndex === null ? setup.duration : undefined} generating={generating} interrupt={interruptInterviewTurn} autoVoice={autoVoice} sarvamConfigured={sarvamConfigured} clock={clock} setClockPaused={setClockPaused} retry={retryIndex !== null} credits={credits} language={setup.language === 'Hindi' ? 'hi-IN' : 'en-US'} requestHint={requestHint} hasCachedHint={deliveredHints.current.has(questions[index].id)} next={submitAnswer} end={endInterview} busy={busy} />}
-      {screen === 'feedback' && <Feedback report={report} retry={position => { setRetryIndex(position); setClock({ startedAt: performance.now(), elapsed: 0 }); setScreen('interview'); }} start={() => start()} />}
+      {screen === 'interview' && questions[index] && <InterviewRoom translation={translation} originalLanguage={interviewLanguage} key={questions[index].id} question={questions[index]} index={index} total={maxTurns} duration={source === 'sarvam' && retryIndex === null ? setup.duration : undefined} generating={generating} interrupt={interruptInterviewTurn} autoVoice={autoVoice} sarvamConfigured={sarvamConfigured} clock={clock} setClockPaused={setClockPaused} retry={retryIndex !== null} credits={credits} language={setup.language === 'Hindi' ? 'hi-IN' : 'en-US'} requestHint={requestHint} hasCachedHint={deliveredHints.current.has(questions[index].id)} next={submitAnswer} end={endInterview} busy={busy} />}
+      {screen === 'feedback' && <Feedback translation={translation} originalLanguage={interviewLanguage} report={report} retry={position => { setRetryIndex(position); setClock({ startedAt: performance.now(), elapsed: 0 }); setScreen('interview'); }} start={() => start()} />}
     </main>
   </div>;
 }

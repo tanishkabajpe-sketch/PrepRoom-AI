@@ -12,11 +12,12 @@ export type DocumentResult = { status: 'processing' } | { status: 'complete'; te
 export type Session =
   | { opener: Question; main: Question; source: 'sample' }
   | { opener: Question; maxTurns: number; source: 'sarvam' };
+export type PrismRating = { label: string; score: number; probabilityOnly?: boolean; distribution: { level: string; probability: number }[] };
 export type Report = {
-  score: number; source: 'sample' | 'sarvam' | 'fallback';
+  score: number; source: 'sample' | 'sarvam' | 'fallback'; prismCoverage?: 'complete' | 'partial';
   summary?: string; strengths?: string[]; improvements?: string[]; topics?: string[];
-  metrics: { label: string; score: number }[];
-  entries: (Attempt & { score: number; strength: string; improvement: string; missing?: string; incorrect?: string; structure?: string })[];
+  metrics: { label: string; score: number; probabilityOnly?: boolean }[];
+  entries: (Attempt & { score: number; strength: string; improvement: string; missing?: string; incorrect?: string; structure?: string; prism?: PrismRating[] })[];
 };
 
 export const blankSetup: Setup = { type: '', domain: '', role: '', experience: 'Student or fresher', language: 'English', duration: 15, organization: '', context: '', tasks: [{ id: 'first-task', text: '' }] };

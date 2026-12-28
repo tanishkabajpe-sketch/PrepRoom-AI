@@ -1,3 +1,4 @@
+import { translateBatch } from './translation.mjs';
 import { analyzeInterview, generateHint } from './analysis.mjs';
 import { maxRecordingBytes, recordingTypes, transcribeInterviewAnswer } from './transcription.mjs';
 import { loadEnvFile } from 'node:process';
@@ -179,6 +180,19 @@ app.post('/api/report', async (request, response) => {
   }
   const profile = mode === 'sarvam' ? readScenario(setup ?? {}) : {};
   response.set('Cache-Control', 'no-store').json(await analyzeInterview(answers, profile, mode));
+});
+app.post('/api/translate', async (request, response) => {
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  response.once('close', disconnect);
+  try {
+    const translations = await translateBatch(request.body ?? {}, controller.signal);
+    if (!controller.signal.aborted) response.set('Cache-Control', 'no-store').json({ translations });
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    response.off('close', disconnect);
+  }
 });
 app.use('/api', (_request, response) => response.status(404).json({ error: 'This sample endpoint does not exist.' }));
 app.use('/api', (error, _request, response, _next) => {

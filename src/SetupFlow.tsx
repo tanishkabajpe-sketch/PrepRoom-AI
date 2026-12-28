@@ -1,3 +1,4 @@
+import { useTranslation, type Language, type TranslationOptions } from './Translations';
 import { ArrowLeft, ArrowRight, Banknote, BookOpen, Building2, CalendarDays, Check, ChevronDown, Code2, Coins, Flag, FlaskConical, Layers3, ListChecks, Megaphone, Mic, Palette, Sparkles, UsersRound, Zap } from 'lucide-react';
 import { interviewTypes } from './Landing';
 import { domainsFor, setupStepCount, type InterviewTask, type Setup, type QuizQuestion, type QuizResult } from './model';
@@ -101,11 +102,12 @@ export function SetupFlow({ stage, setup, change, changeTasks, next, skipQuiz, b
   </section>;
 }
 
-export function Warmup({ questions, index, result, credits, score, source, check, next, busy }: {
-  questions: QuizQuestion[]; index: number; result: QuizResult | undefined; credits: number; score: number;
+export function Warmup({ translation, originalLanguage, questions, index, result, credits, score, source, check, next, busy }: {
+  translation: TranslationOptions; originalLanguage: Language; questions: QuizQuestion[]; index: number; result: QuizResult | undefined; credits: number; score: number;
   source: 'sample' | 'sarvam'; check: (answer: number) => void; next: () => void; busy: boolean;
 }) {
   const question = questions[index];
+  const copy = useTranslation(result ? [{ text: result.explanation, source: originalLanguage }] : [], translation);
   return <section className="flow-card quest">
     <div className="flow-heading quest-heading">
       <div><span className="eyebrow"><Zap size={15} /> {source === 'sample' ? 'SAMPLE WARM-UP' : 'WARM-UP GAME'}</span><h1>PrepRoom Quest</h1><p>Every correct answer earns a hint coin for your interview.</p></div>
@@ -130,7 +132,8 @@ export function Warmup({ questions, index, result, credits, score, source, check
       )}</div>
       {busy && <p className="assignment-note" role="status">Checking your answer…</p>}
       {result && <>
-        <div className={'quiz-explanation ' + (result.correct === result.choice ? 'earned' : '')} role="status"><strong>{result.correct === result.choice ? 'Correct! You earned a hint coin.' : 'Incorrect. Here’s the correct approach.'}</strong><span>{result.explanation}</span></div>
+        <div className={'quiz-explanation ' + (result.correct === result.choice ? 'earned' : '')} role="status"><strong>{result.correct === result.choice ? 'Correct! You earned a hint coin.' : 'Incorrect. Here’s the correct approach.'}</strong><span>{copy.read(result.explanation, originalLanguage)}</span></div>
+        {copy.controls}
         <div className="flow-actions end"><button className="button primary" autoFocus onClick={next}>{index === questions.length - 1 ? 'View quiz results' : 'Next challenge'} <ArrowRight size={17} /></button></div>
       </>}
     </div>
