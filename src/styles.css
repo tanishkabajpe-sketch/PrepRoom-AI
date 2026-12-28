@@ -500,3 +500,11 @@ textarea { resize: vertical; }
 .report-summary .review-notes { margin-top: 12px; }
 .report-summary ul { margin: 7px 0 0; padding-inline-start: 20px; }
 .report-retry { margin-top: 12px; }
+.translation-language { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; align-self: start; color: var(--muted); font-size: 13px; }
+.translation-language svg { color: var(--dusty-pink); }
+.translation-language select { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 36px; }
+.translation-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 10px; }
+.prism-ratings .review-notes { margin-top: 10px; }
+.prism-ratings dl { margin-block: 7px 0; }
+.prism-ratings dl > div { display: flex; justify-content: space-between; gap: 8px; }
+.prism-ratings dd { margin: 0; color: var(--gold); }

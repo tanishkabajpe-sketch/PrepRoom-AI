@@ -1,6 +1,7 @@
+import { useTranslation, type Language, type TranslationOptions } from './Translations';
 import { useBrowserDictation } from './useBrowserDictation';
 import { ArrowRight, AudioLines, Check, CircleStop, Coins, Lightbulb, Clock3, Mic, MicOff, Pause, Play, RotateCcw, Send, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { Question, Report } from './model';
 import { maxRecordingSeconds, useAnswerRecording } from './useAnswerRecording';
 import { useInterviewAudio } from './useInterviewAudio';
@@ -36,7 +37,8 @@ function InterviewTimer({ clock, duration }: { clock: InterviewClock; duration?:
   return <span className="room-timer"><Clock3 size={16} /><span>{duration === undefined ? 'Elapsed' : 'Remaining'}</span><span role="timer" aria-label={duration === undefined ? 'Interview elapsed time' : 'Interview time remaining'}>{display}</span></span>;
 }
 
-export function InterviewRoom({ question, index, total, duration, generating, interrupt, retry, credits, language, sarvamConfigured, autoVoice, clock, setClockPaused, requestHint, hasCachedHint, next, end, busy }: {
+export function InterviewRoom({ translation, originalLanguage, question, index, total, duration, generating, interrupt, retry, credits, language, sarvamConfigured, autoVoice, clock, setClockPaused, requestHint, hasCachedHint, next, end, busy }: {
+  translation: TranslationOptions; originalLanguage: Language;
   question: Question; index: number; total: number; duration?: number; generating: boolean; interrupt: () => void; retry: boolean; credits: number; language: string; sarvamConfigured?: boolean; autoVoice: RefObject<boolean>; clock: InterviewClock;
   setClockPaused: (paused: boolean) => void;
   requestHint: (signal: AbortSignal) => Promise<string>; hasCachedHint: boolean; next: (answer: string, hintUsed: boolean, skipped?: boolean) => void; end: () => void; busy: boolean;
@@ -48,6 +50,9 @@ export function InterviewRoom({ question, index, total, duration, generating, in
   const [answer, setAnswer] = useState('');
   const [hintUsed, setHintUsed] = useState(false);
   const [hint, setHint] = useState('');
+  const copy = useTranslation(introducing ? [] : [
+    { text: question.text, source: originalLanguage }, { text: hint, source: originalLanguage },
+  ], translation);
   const [hintVisible, setHintVisible] = useState(false);
   const [hintBusy, setHintBusy] = useState(false);
   const [hintError, setHintError] = useState('');
@@ -194,7 +199,9 @@ export function InterviewRoom({ question, index, total, duration, generating, in
           <span className="eyebrow">{duration === undefined ? `Question ${index + 1} of ${total}` : `Question ${index + 1}`}</span>
           {duration === undefined && <progress value={index + 1} max={total} aria-label="Question progress" />}
         </div>
-        <h2 ref={questionTitle} tabIndex={-1}>{question.text}</h2>
+        <h2 ref={questionTitle} tabIndex={-1}>{copy.read(question.text, originalLanguage)}</h2>
+        {copy.controls}
+        {copy.translated && <p className="assignment-note">Audio follows your interview language.</p>}
         {question.context && <details className="task-context"><summary>View interview task</summary><p>{question.context}</p></details>}
         <div className="hint-row">
           {hintVisible
@@ -202,7 +209,7 @@ export function InterviewRoom({ question, index, total, duration, generating, in
             : <button className="text-button" type="button" disabled={(credits < 1 && !hasCachedHint && !hint) || busy || hintBusy} onClick={() => void showHint()}><Lightbulb size={17} /> {hintBusy ? 'Preparing hint…' : hint || hasCachedHint ? 'Show hint again' : 'Use Hint'}</button>}
           {credits < 1 && !retry && <><span>No hint coins left. Keep answering or skip.</span><button className="text-button" type="button" disabled={busy || hintBusy || micBusy} onClick={() => { audio.stop(); next('', hintUsed, true); }}>Skip question</button></>}
         </div>
-        {hintVisible && <div className="hint-tip" role="status"><Lightbulb size={19} /><span>{hint}</span></div>}
+        {hintVisible && <div className="hint-tip" role="status"><Lightbulb size={19} /><span>{copy.read(hint, originalLanguage)}</span></div>}
         {hintError && <p className="error-text" role="alert">{hintError}</p>}
         <form onSubmit={event => { event.preventDefault(); if (answer.trim() && !micBusy && !busy && !hintBusy) { audio.stop(); next(answer.trim(), hintUsed); } }}>
           <label className="answer-label">Your answer<textarea rows={5} maxLength={6000} placeholder="Speak with the microphone or type your answer here…" value={answer} readOnly={micBusy || busy} onChange={event => setAnswer(event.target.value)} /></label>
@@ -214,28 +221,48 @@ export function InterviewRoom({ question, index, total, duration, generating, in
   </section>;
 }
 
-export function Feedback({ report, retry, start }: { report: Report | null; retry: (index: number) => void; start: () => void }) {
+export function Feedback({ report, retry, start, translation, originalLanguage }: { report: Report | null; translation: TranslationOptions; originalLanguage: Language; retry: (index: number) => void; start: () => void }) {
   const scored = report?.entries.filter(entry => !entry.skipped) ?? [];
   const lowest = Math.min(...scored.map(entry => entry.score));
+  const feedbackLanguage = report?.source === 'sarvam' ? originalLanguage : 'en-IN';
+  const feedbackText = report ? [report.summary ?? '', ...(report.strengths ?? []), ...(report.improvements ?? []), ...(report.topics ?? []),
+    ...report.entries.flatMap(entry => entry.skipped ? [] : [entry.strength, entry.improvement, entry.missing ?? '', entry.incorrect ?? '', entry.structure ?? '']),
+  ] : [];
+  const englishText = report ? [...report.metrics.map(metric => metric.label),
+    ...report.entries.flatMap(entry => [
+      ...(entry.skipped ? [entry.improvement, entry.missing ?? ''] : []),
+      ...(entry.prism ?? []).flatMap(rating => [rating.label, ...rating.distribution.map(item => item.level)]),
+    ]),
+  ] : [];
+  const copy = useTranslation([
+    ...feedbackText.map(text => ({ text, source: feedbackLanguage })),
+    ...englishText.map(text => ({ text, source: 'en-IN' as const })),
+    ...(report?.entries.map(entry => ({ text: entry.question.text, source: originalLanguage })) ?? []),
+  ], translation);
+
 
   return <section className="report">
     <header className="room-heading"><div><span className="eyebrow">SESSION COMPLETE</span><h1>Your feedback report</h1><p>See what worked and give your toughest question another try.</p></div><button className="button secondary" onClick={start}><RotateCcw size={16} /> New practice</button></header>
     {report ? <>
-      {report.source === 'fallback' && <p className="alert" role="status">Sarvam analysis was unavailable. This report uses basic practice scoring.</p>}
+      {copy.controls}
+      {copy.translated && <p className="assignment-note">Your answer transcript stays in its original language.</p>}
+      {report.source === 'fallback' && <p className="alert" role="status">{report.prismCoverage === 'complete' ? 'Written Sarvam feedback was unavailable. This report pairs Prism ratings with basic coaching notes.' : 'Written Sarvam feedback was unavailable. This report includes basic practice feedback.'}</p>}
+      {report.prismCoverage === 'partial' && <p className="assignment-note">Prism ratings are shown for the answers it scored. The overall score uses the report’s original scoring.</p>}
+      {report.source === 'sarvam' && !report.prismCoverage && <p className="assignment-note">Prism ratings are unavailable for this session. Written feedback and scores come from Sarvam 105B.</p>}
       {scored.length ? <div className="score-card">
         <div className="score-overview">
           <div className="score-ring" style={{ '--score': report.score + '%' } as CSSProperties}><div><strong>{report.score}</strong><span>/ 100</span></div></div>
-          <div><h2>Overall practice score</h2><p>{report.source === 'sarvam' ? 'Based on your submitted answer text. Hint use is recorded separately.' : 'Sample scoring based on answer structure, specificity, and length.'}</p></div>
+          <div><h2>Overall practice score</h2><p>{report.prismCoverage === 'complete' ? 'From Prism’s relevance, clarity, and completeness ratings. For practice only.' : report.source === 'sarvam' ? 'Based on your submitted answer text. Hint use is recorded separately.' : 'Sample scoring based on answer structure, specificity, and length.'}</p></div>
         </div>
-        <div className="metrics">{report.metrics.map(metric => <div key={metric.label}><div><strong>{metric.label}</strong><span>{metric.score}/100</span></div><progress max={100} value={metric.score} aria-label={metric.label} /></div>)}</div>
+        <div className="metrics">{report.metrics.map(metric => <div key={metric.label}><div><strong>{copy.read(metric.label, 'en-IN')}</strong><span>{metric.probabilityOnly ? metric.score + '% estimated' : metric.score + '/100'}</span></div><progress max={100} value={metric.score} aria-label={metric.label} /></div>)}</div>
       </div> : <p className="quiz-explanation">No answers were scored. Retry a question to get feedback.</p>}
       {report.summary && <section className="review-item report-summary">
         <h2 className="review-title">Interview summary</h2>
-        <p>{report.summary}</p>
+        <p>{copy.read(report.summary, feedbackLanguage)}</p>
         <div className="review-notes">
-          <ReportList title="Strengths" items={report.strengths} />
-          <ReportList title="Areas to improve" items={report.improvements} />
-          <ReportList title="Topics for further practice" items={report.topics} />
+          <ReportList title="Strengths" items={report.strengths?.map(item => copy.read(item, feedbackLanguage))} />
+          <ReportList title="Areas to improve" items={report.improvements?.map(item => copy.read(item, feedbackLanguage))} />
+          <ReportList title="Topics for further practice" items={report.topics?.map(item => copy.read(item, feedbackLanguage))} />
         </div>
       </section>}
       <h2 className="review-title">Question-by-question review</h2>
@@ -245,15 +272,27 @@ export function Feedback({ report, retry, start }: { report: Report | null; retr
             <span className="eyebrow">Question {index + 1} · {entry.skipped ? 'Skipped' : `${entry.score}/100`}</span>
             {(entry.skipped || entry.score === lowest) && <span className="priority">Suggested retry</span>}
           </div>
-          <h3>{entry.question.text}</h3>
+          <h3>{copy.read(entry.question.text, originalLanguage)}</h3>
           <div className="task-context report-answer"><strong>Your answer{entry.hintUsed ? ' · hint used' : ''}</strong><p>{entry.answer || 'No answer submitted.'}</p></div>
           <div className="review-notes">
-            {entry.strength && <div><strong><Check size={17} /> Strength</strong><p>{entry.strength}</p></div>}
-            <div><strong><Lightbulb size={17} /> Try next time</strong><p>{entry.improvement}</p></div>
-            {entry.missing && <div><strong>Missing information</strong><p>{entry.missing}</p></div>}
-            {entry.incorrect && <div><strong>Incorrect information</strong><p>{entry.incorrect}</p></div>}
-            {entry.structure && <div><strong>Suggested answer structure</strong><p>{entry.structure}</p></div>}
+            {entry.strength && <div><strong><Check size={17} /> Strength</strong><p>{copy.read(entry.strength, feedbackLanguage)}</p></div>}
+            <div><strong><Lightbulb size={17} /> Try next time</strong><p>{copy.read(entry.improvement, entry.skipped ? 'en-IN' : feedbackLanguage)}</p></div>
+            {entry.missing && <div><strong>Missing information</strong><p>{copy.read(entry.missing, entry.skipped ? 'en-IN' : feedbackLanguage)}</p></div>}
+            {entry.incorrect && <div><strong>Incorrect information</strong><p>{copy.read(entry.incorrect, feedbackLanguage)}</p></div>}
+            {entry.structure && <div><strong>Suggested answer structure</strong><p>{copy.read(entry.structure, feedbackLanguage)}</p></div>}
           </div>
+          {entry.prism && <details className="task-context prism-ratings">
+            <summary>Prism practice ratings and probabilities</summary>
+            <p>These estimates describe how the answer matches the rubric. They are for practice only.</p>
+            <div className="review-notes">
+              {entry.prism.map(rating => <div key={rating.label}>
+                <strong>{copy.read(rating.label, 'en-IN')} · {rating.probabilityOnly ? rating.score + '%' : rating.score + '/100'}</strong>
+                <dl>{rating.distribution.map(item => <div key={item.level}>
+                  <dt>{copy.read(item.level, 'en-IN')}</dt><dd>{(item.probability * 100).toFixed(1)}%</dd>
+                </div>)}</dl>
+              </div>)}
+            </div>
+          </details>}
           <button className="button secondary report-retry" onClick={() => retry(index)}><RotateCcw size={15} /> Retry question</button>
         </article>,
       )}</div>
@@ -263,7 +302,7 @@ export function Feedback({ report, retry, start }: { report: Report | null; retr
   </section>;
 }
 
-function ReportList({ title, items }: { title: string; items?: string[] }) {
+function ReportList({ title, items }: { title: string; items?: ReactNode[] }) {
   if (!items?.length) return null;
   return <div><strong>{title}</strong><ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul></div>;
 }

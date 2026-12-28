@@ -111,3 +111,12 @@ Live feedback uses Sarvam 105B to review submitted transcripts. If live analysis
 ## Hints and scoring
 
 In live interviews, **Use Hint** requests one short hint from Sarvam 105B for the current question. A credit is deducted after delivery. Previously revealed hints are free to show again, including in a retry. Hint use is recorded separately and is excluded from scoring. Skipped questions are listed without a score. The live report distinguishes missing information from factual errors and uses the question and transcript, without sending microphone recordings or voice metadata to the analysis model.
+
+
+## Prism practice ratings and Mayura reading languages
+
+In a live Sarvam interview, Prism evaluates relevance, clarity, completeness, and whether the transcript includes a relevant example. The report displays its rubric probabilities and uses the three graded dimensions for the practice score when all submitted answers receive Prism ratings. The example probability is shown separately. Sarvam 105B writes supportive explanations and suggestions from the transcripts. Neither service receives audio, accent metadata, or hint usage for scoring. Partial or unavailable Prism results leave the original report score in place.
+
+The **Reading language** selector supports English, Hindi, Kannada, Tamil, Bengali, Gujarati, Malayalam, Marathi, Odia, Punjabi, and Telugu. Select a language and click **Translate** to send the displayed questions, hints, quiz explanations, or report text to Mayura. Use **Show original** to switch back. The interview audio language and original answer transcripts stay the same. Indian language pairs use English as an intermediate step because Mayura supports English to Indian language pairs.
+
+Both services use the backend `SARVAM_API_KEY`. See the [Prism Decisions API](https://docs.sarvam.ai/api-reference/decisions/systemone) and [Mayura documentation](https://docs.sarvam.ai/api/api-guides-tutorials/models/mayura).
