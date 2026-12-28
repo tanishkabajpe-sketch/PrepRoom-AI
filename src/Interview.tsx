@@ -20,7 +20,7 @@ function microphoneIssue(supported: boolean) {
 
 export type InterviewClock = { startedAt: number | null; elapsed: number };
 
-function InterviewTimer({ clock }: { clock: InterviewClock }) {
+function InterviewTimer({ clock, duration }: { clock: InterviewClock; duration?: number }) {
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
     if (clock.startedAt === null) return;
@@ -31,14 +31,15 @@ function InterviewTimer({ clock }: { clock: InterviewClock }) {
   }, [clock.startedAt]);
 
   const seconds = Math.floor((clock.elapsed + (clock.startedAt === null ? 0 : Math.max(0, now - clock.startedAt))) / 1000);
-  const display = [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, '0')).join(':');
-  return <span className="room-timer"><Clock3 size={16} /><span>Elapsed</span><span role="timer" aria-label="Interview elapsed time">{display}</span></span>;
+  const value = duration === undefined ? seconds : Math.max(0, duration * 60 - seconds);
+  const display = [Math.floor(value / 60), value % 60].map(part => String(part).padStart(2, '0')).join(':');
+  return <span className="room-timer"><Clock3 size={16} /><span>{duration === undefined ? 'Elapsed' : 'Remaining'}</span><span role="timer" aria-label={duration === undefined ? 'Interview elapsed time' : 'Interview time remaining'}>{display}</span></span>;
 }
 
-export function InterviewRoom({ question, index, total, retry, credits, language, sarvamConfigured, autoVoice, clock, setClockPaused, spend, next, end, busy }: {
-  question: Question; index: number; total: number; retry: boolean; credits: number; language: string; sarvamConfigured?: boolean; autoVoice: RefObject<boolean>; clock: InterviewClock;
+export function InterviewRoom({ question, index, total, duration, generating, interrupt, retry, credits, language, sarvamConfigured, autoVoice, clock, setClockPaused, requestHint, hasCachedHint, next, end, busy }: {
+  question: Question; index: number; total: number; duration?: number; generating: boolean; interrupt: () => void; retry: boolean; credits: number; language: string; sarvamConfigured?: boolean; autoVoice: RefObject<boolean>; clock: InterviewClock;
   setClockPaused: (paused: boolean) => void;
-  spend: () => void; next: (answer: string, hintUsed: boolean) => void; end: () => void; busy: boolean;
+  requestHint: (signal: AbortSignal) => Promise<string>; hasCachedHint: boolean; next: (answer: string, hintUsed: boolean, skipped?: boolean) => void; end: () => void; busy: boolean;
 }) {
   const [introducing, setIntroducing] = useState(!retry && index === 0);
   const introduction = language === 'hi-IN'
@@ -46,6 +47,37 @@ export function InterviewRoom({ question, index, total, retry, credits, language
     : 'Hi, I’m Maya, your virtual interviewer. I’ll ask a few questions to help you practice. Take a moment to think before you answer. You can speak or type your responses.';
   const [answer, setAnswer] = useState('');
   const [hintUsed, setHintUsed] = useState(false);
+  const [hint, setHint] = useState('');
+  const [hintVisible, setHintVisible] = useState(false);
+  const [hintBusy, setHintBusy] = useState(false);
+  const [hintError, setHintError] = useState('');
+  const hintRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => hintRequest.current?.abort(), []);
+
+  async function showHint() {
+    if (hintRequest.current) return;
+    if (hint) { setHintVisible(true); return; }
+    const controller = new AbortController();
+    hintRequest.current = controller;
+    setHintBusy(true);
+    setHintError('');
+    try {
+      const delivered = await requestHint(controller.signal);
+      if (!controller.signal.aborted) {
+        setHint(delivered);
+        setHintUsed(true);
+        setHintVisible(true);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setHintError(error instanceof Error ? error.message : 'Hint unavailable. Your credit was kept.');
+    } finally {
+      if (hintRequest.current === controller) {
+        hintRequest.current = null;
+        setHintBusy(false);
+      }
+    }
+  }
   const receiveTranscript = (text: string) =>
     setAnswer(current => [current.trim(), text].filter(Boolean).join(' ').slice(0, 6000));
   const saaras = useAnswerRecording(language, receiveTranscript);
@@ -58,6 +90,7 @@ export function InterviewRoom({ question, index, total, retry, credits, language
   const audio = useInterviewAudio(introducing ? introduction : question.text, language, autoVoice);
   const speaking = audio.status === 'playing';
   const loadingAudio = audio.status === 'loading';
+  const [wasInterrupted, setWasInterrupted] = useState(false);
   const [roomAction, setRoomAction] = useState<'pause' | 'end'>('pause');
   const roomDialog = useRef<HTMLDialogElement>(null);
   const questionTitle = useRef<HTMLHeadingElement>(null);
@@ -76,6 +109,11 @@ export function InterviewRoom({ question, index, total, retry, credits, language
   function showRoomAction(action: 'pause' | 'end') {
     mic.cancel();
     audio.stop();
+    hintRequest.current?.abort();
+    hintRequest.current = null;
+    setHintBusy(false);
+    setWasInterrupted(generating);
+    interrupt();
     setRoomAction(action);
     setClockPaused(true);
     roomDialog.current?.showModal();
@@ -99,16 +137,17 @@ export function InterviewRoom({ question, index, total, retry, credits, language
     <header className="room-heading">
       <div><span className="eyebrow">{retry ? 'QUESTION RETRY' : 'MOCK INTERVIEW'}</span><h1>Interview room</h1></div>
       <div className="room-actions">
-        <InterviewTimer clock={clock} />
+        <InterviewTimer clock={clock} duration={duration} />
         <span className="credit" role="status"><Coins size={17} /> {credits} {credits === 1 ? 'hint coin' : 'hint coins'}</span>
-        <button className="button secondary" onClick={() => showRoomAction('pause')} disabled={busy}><Pause size={16} /> Pause</button>
-        <button className="button danger" onClick={() => showRoomAction('end')} disabled={busy}><CircleStop size={16} /> {retry ? 'End retry' : 'End interview'}</button>
+        <button className="button secondary" onClick={() => showRoomAction('pause')} disabled={busy && !generating}><Pause size={16} /> Pause</button>
+        <button className="button danger" onClick={() => showRoomAction('end')} disabled={busy && !generating}><CircleStop size={16} /> {retry ? 'End retry' : 'End interview'}</button>
       </div>
     </header>
     <dialog ref={roomDialog} className="room-dialog" onClose={() => { if (!introducing) setClockPaused(false); }} aria-labelledby="room-dialog-title">
       <span className="icon-tile purple">{roomAction === 'pause' ? <Pause size={22} /> : <CircleStop size={22} />}</span>
       <h2 id="room-dialog-title">{roomAction === 'pause' ? 'Interview paused' : retry ? 'End this retry?' : 'End this interview?'}</h2>
       <p>{roomAction === 'pause' ? 'Your text draft and progress stay here. Any recording in progress is discarded.' : retry ? 'You’ll return to your most recent feedback.' : 'Your report will include the answers you’ve already submitted.'}</p>
+      {wasInterrupted && <p>The next question was canceled. Your current answer is still in the editor.</p>}
       <div className="dialog-actions">
         <button className={`button ${roomAction === 'pause' ? 'primary' : 'secondary'}`} autoFocus onClick={() => roomDialog.current?.close()}><Play size={16} /> {roomAction === 'pause' ? 'Resume interview' : 'Keep practicing'}</button>
         {roomAction === 'end' && <button className="button danger" onClick={() => { roomDialog.current?.close(); end(); }}>Confirm end <ArrowRight size={16} /></button>}
@@ -152,17 +191,22 @@ export function InterviewRoom({ question, index, total, retry, credits, language
           <button className="button primary" onClick={beginInterview}>Start interview <ArrowRight size={17} /></button>
         </> : <>
         <div className="room-question-progress">
-          <span className="eyebrow">{`Question ${index + 1} of ${total}`}</span>
-          <progress value={index + 1} max={total} aria-label="Question progress" />
+          <span className="eyebrow">{duration === undefined ? `Question ${index + 1} of ${total}` : `Question ${index + 1}`}</span>
+          {duration === undefined && <progress value={index + 1} max={total} aria-label="Question progress" />}
         </div>
         <h2 ref={questionTitle} tabIndex={-1}>{question.text}</h2>
         {question.context && <details className="task-context"><summary>View interview task</summary><p>{question.context}</p></details>}
-        {hintUsed
-          ? <div className="hint-tip" role="status"><Lightbulb size={19} /><span>{question.hint}</span></div>
-          : <div className="hint-row"><button className="text-button" disabled={credits < 1 || busy} onClick={() => { spend(); setHintUsed(true); }}><Lightbulb size={17} /> Use Hint</button>{credits < 1 && <span>No hint coins left</span>}</div>}
-        <form onSubmit={event => { event.preventDefault(); if (answer.trim() && !micBusy && !busy) { audio.stop(); next(answer.trim(), hintUsed); } }}>
+        <div className="hint-row">
+          {hintVisible
+            ? <button className="text-button" type="button" onClick={() => setHintVisible(false)}>Hide hint</button>
+            : <button className="text-button" type="button" disabled={(credits < 1 && !hasCachedHint && !hint) || busy || hintBusy} onClick={() => void showHint()}><Lightbulb size={17} /> {hintBusy ? 'Preparing hint…' : hint || hasCachedHint ? 'Show hint again' : 'Use Hint'}</button>}
+          {credits < 1 && !retry && <><span>No hint coins left. Keep answering or skip.</span><button className="text-button" type="button" disabled={busy || hintBusy || micBusy} onClick={() => { audio.stop(); next('', hintUsed, true); }}>Skip question</button></>}
+        </div>
+        {hintVisible && <div className="hint-tip" role="status"><Lightbulb size={19} /><span>{hint}</span></div>}
+        {hintError && <p className="error-text" role="alert">{hintError}</p>}
+        <form onSubmit={event => { event.preventDefault(); if (answer.trim() && !micBusy && !busy && !hintBusy) { audio.stop(); next(answer.trim(), hintUsed); } }}>
           <label className="answer-label">Your answer<textarea rows={5} maxLength={6000} placeholder="Speak with the microphone or type your answer here…" value={answer} readOnly={micBusy || busy} onChange={event => setAnswer(event.target.value)} /></label>
-          <button className="button primary" disabled={!answer.trim() || micBusy || busy}>{busy ? 'Submitting…' : retry || index === total - 1 ? 'View feedback' : 'Submit answer'} <Send size={16} /></button>
+          <button className="button primary" disabled={!answer.trim() || micBusy || busy || hintBusy}>{generating ? 'Preparing next question…' : busy ? 'Submitting…' : retry || index === total - 1 ? 'View feedback' : 'Submit answer'} <Send size={16} /></button>
         </form>
         </>}
       </div>
@@ -171,33 +215,55 @@ export function InterviewRoom({ question, index, total, retry, credits, language
 }
 
 export function Feedback({ report, retry, start }: { report: Report | null; retry: (index: number) => void; start: () => void }) {
-  const lowest = report ? Math.min(...report.entries.map(entry => entry.score)) : 0;
+  const scored = report?.entries.filter(entry => !entry.skipped) ?? [];
+  const lowest = Math.min(...scored.map(entry => entry.score));
 
   return <section className="report">
     <header className="room-heading"><div><span className="eyebrow">SESSION COMPLETE</span><h1>Your feedback report</h1><p>See what worked and give your toughest question another try.</p></div><button className="button secondary" onClick={start}><RotateCcw size={16} /> New practice</button></header>
     {report ? <>
-      <div className="score-card">
+      {report.source === 'fallback' && <p className="alert" role="status">Sarvam analysis was unavailable. This report uses basic practice scoring.</p>}
+      {scored.length ? <div className="score-card">
         <div className="score-overview">
           <div className="score-ring" style={{ '--score': report.score + '%' } as CSSProperties}><div><strong>{report.score}</strong><span>/ 100</span></div></div>
-          <div><h2>Overall practice score</h2><p>Sample scoring based on answer structure, specificity, and length.</p></div>
+          <div><h2>Overall practice score</h2><p>{report.source === 'sarvam' ? 'Based on your submitted answer text. Hint use is recorded separately.' : 'Sample scoring based on answer structure, specificity, and length.'}</p></div>
         </div>
         <div className="metrics">{report.metrics.map(metric => <div key={metric.label}><div><strong>{metric.label}</strong><span>{metric.score}/100</span></div><progress max={100} value={metric.score} aria-label={metric.label} /></div>)}</div>
-      </div>
+      </div> : <p className="quiz-explanation">No answers were scored. Retry a question to get feedback.</p>}
+      {report.summary && <section className="review-item report-summary">
+        <h2 className="review-title">Interview summary</h2>
+        <p>{report.summary}</p>
+        <div className="review-notes">
+          <ReportList title="Strengths" items={report.strengths} />
+          <ReportList title="Areas to improve" items={report.improvements} />
+          <ReportList title="Topics for further practice" items={report.topics} />
+        </div>
+      </section>}
       <h2 className="review-title">Question-by-question review</h2>
       <div className="review-list">{report.entries.map((entry, index) =>
         <article className="review-item" key={entry.question.id}>
-          <div className="review-top"><span className="eyebrow">Question {index + 1} · {entry.score}/100</span>{entry.score === lowest && <span className="priority">Suggested retry</span>}</div>
-          <h3>{entry.question.text}</h3>
-          <div className="review-notes">
-            <div><strong><Check size={17} /> Strength</strong><p>{entry.strength}</p></div>
-            <div><strong><Lightbulb size={17} /> Try next time</strong><p>{entry.improvement}</p></div>
+          <div className="review-top">
+            <span className="eyebrow">Question {index + 1} · {entry.skipped ? 'Skipped' : `${entry.score}/100`}</span>
+            {(entry.skipped || entry.score === lowest) && <span className="priority">Suggested retry</span>}
           </div>
-          <details className="task-context"><summary>Your answer{entry.hintUsed ? ' · hint used' : ''}</summary><p>{entry.answer}</p></details>
-          <button className="button secondary" onClick={() => retry(index)}><RotateCcw size={15} /> Retry question</button>
+          <h3>{entry.question.text}</h3>
+          <div className="task-context report-answer"><strong>Your answer{entry.hintUsed ? ' · hint used' : ''}</strong><p>{entry.answer || 'No answer submitted.'}</p></div>
+          <div className="review-notes">
+            {entry.strength && <div><strong><Check size={17} /> Strength</strong><p>{entry.strength}</p></div>}
+            <div><strong><Lightbulb size={17} /> Try next time</strong><p>{entry.improvement}</p></div>
+            {entry.missing && <div><strong>Missing information</strong><p>{entry.missing}</p></div>}
+            {entry.incorrect && <div><strong>Incorrect information</strong><p>{entry.incorrect}</p></div>}
+            {entry.structure && <div><strong>Suggested answer structure</strong><p>{entry.structure}</p></div>}
+          </div>
+          <button className="button secondary report-retry" onClick={() => retry(index)}><RotateCcw size={15} /> Retry question</button>
         </article>,
       )}</div>
     </> : <div className="flow-card">
       <h2>No submitted answers</h2><p className="assignment-note">Submit at least one answer in your next practice to get feedback.</p>
     </div>}
   </section>;
+}
+
+function ReportList({ title, items }: { title: string; items?: string[] }) {
+  if (!items?.length) return null;
+  return <div><strong>{title}</strong><ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul></div>;
 }

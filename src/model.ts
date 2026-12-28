@@ -4,13 +4,20 @@ export const maxTasks = 5;
 export const maxTaskLength = 3500;
 export const setupStepCount = 5;
 export type Question = { id: string; text: string; hint: string; context?: string };
-export type Attempt = { question: Question; answer: string; hintUsed: boolean };
+export type Attempt = { question: Question; answer: string; hintUsed: boolean; skipped?: boolean };
 export type QuizQuestion = { id: string; text: string; options: string[]; context?: string };
 export type QuizResult = { choice: number; correct: number; explanation: string; topic: string };
 export type Quiz = { id: string; source: 'sample' | 'sarvam'; questions: QuizQuestion[] };
 export type DocumentResult = { status: 'processing' } | { status: 'complete'; text: string; partial: boolean; truncated: boolean };
-export type Session = { opener: Question; main: Question; source: 'sample' | 'sarvam' };
-export type Report = { score: number; metrics: { label: string; score: number }[]; entries: (Attempt & { score: number; strength: string; improvement: string })[] };
+export type Session =
+  | { opener: Question; main: Question; source: 'sample' }
+  | { opener: Question; maxTurns: number; source: 'sarvam' };
+export type Report = {
+  score: number; source: 'sample' | 'sarvam' | 'fallback';
+  summary?: string; strengths?: string[]; improvements?: string[]; topics?: string[];
+  metrics: { label: string; score: number }[];
+  entries: (Attempt & { score: number; strength: string; improvement: string; missing?: string; incorrect?: string; structure?: string })[];
+};
 
 export const blankSetup: Setup = { type: '', domain: '', role: '', experience: 'Student or fresher', language: 'English', duration: 15, organization: '', context: '', tasks: [{ id: 'first-task', text: '' }] };
 export const demoSetup: Setup = {
@@ -36,9 +43,9 @@ export function taskDescriptions(tasks: InterviewTask[]) {
   return tasks.filter(task => task.confirmed).map(task => task.text.trim()).filter(Boolean);
 }
 
-export async function api<T>(route: string, body?: unknown): Promise<T> {
-  const response = await fetch('/api/' + route, body === undefined ? undefined : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+export async function api<T>(route: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch('/api/' + route, body === undefined ? { signal } : {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   return readApiResponse<T>(response);
 }

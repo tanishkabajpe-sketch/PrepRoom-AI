@@ -162,9 +162,9 @@ export function Briefing({ setup, credits, demo, start, busy, sarvamConfigured }
     <div className="flow-heading"><span className="eyebrow"><ListChecks size={16} /> INTERVIEW BRIEFING</span><h1>Before you go in</h1><p>Review your setup and meet your virtual interviewer.</p></div>
     <ScenarioSummary setup={setup} />
     <div className="brief-list">
-      <div><Mic size={21} /><span><strong>Three practice questions</strong><small>Answer out loud or type. Maya’s follow-up will adapt to your answer.</small></span></div>
+      <div><Mic size={21} /><span><strong>Practice at your own pace</strong><small>Answer out loud or type. You can pause or end the interview to review your answers.</small></span></div>
       <div><Coins size={21} /><span><strong>{credits} hint {credits === 1 ? 'coin' : 'coins'} available</strong><small>{demo ? 'This sample session includes one coin to try.' : 'You can spend one coin per question for a suggestion.'}</small></span></div>
-      <div><Sparkles size={21} /><span><strong>Question generation</strong><small>{hasSarvam ? 'Sarvam receives your interview setup and task text to generate the first two questions. The adaptive follow-up and feedback use built-in rules.' : 'Live question generation needs a Sarvam API key on the server. You can start a sample interview with your current setup.'}</small></span></div>
+      <div><Sparkles size={21} /><span><strong>Question generation</strong><small>{hasSarvam ? 'Sarvam receives your setup, confirmed assignment, and submitted answers to generate the next question. Sample interviews and feedback use built-in rules.' : 'Live question generation needs a Sarvam API key on the server. You can start a sample interview with your current setup.'}</small></span></div>
     </div>
     {busy && <p className="quiz-explanation" role="status">Preparing your interview questions…</p>}
     <div className="flow-actions end">
