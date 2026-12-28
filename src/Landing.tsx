@@ -26,6 +26,23 @@ export function Landing({ start, demo, account }: { start: (type?: string) => vo
     </header>
     <main>
       <section className="hero" id="home">
+        <div className="hero-scene" aria-hidden="true">
+          <svg className="hero-studio" viewBox="0 0 1536 1024" focusable="false">
+            <defs>
+              <radialGradient id="hero-lamp-feather">
+                <stop offset=".76" stopColor="white" />
+                <stop offset="1" stopColor="white" stopOpacity="0" />
+              </radialGradient>
+              <mask id="hero-lamp-mask" maskUnits="userSpaceOnUse" x="900" y="0" width="430" height="215">
+                <ellipse cx="1120" cy="65" rx="190" ry="142" fill="url(#hero-lamp-feather)" />
+              </mask>
+            </defs>
+            <image id="hero-studio-image" href="/editorial-studio.webp" width="1536" height="1024" />
+            <g className="hero-lamp" mask="url(#hero-lamp-mask)">
+              <use className="hero-lamp-motion" href="#hero-studio-image" />
+            </g>
+          </svg>
+        </div>
         <div className="container hero-grid">
           <div className="hero-content">
             <span className="pill hero-pill"><Sparkles size={14} strokeWidth={2.2} /> AI INTERVIEW PRACTICE</span>

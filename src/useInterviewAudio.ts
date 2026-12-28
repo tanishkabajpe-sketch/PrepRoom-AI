@@ -3,7 +3,10 @@ import { readApiResponse } from './model';
 
 type AudioState = 'idle' | 'loading' | 'playing' | 'ready';
 
-export function useInterviewAudio(text: string, language: string, autoVoice: RefObject<boolean>) {
+// The browser voice API exposes names and languages, but no gender metadata.
+const femaleVoiceNames = /\b(female|zira|heera|swara|kalpana|samantha|lekha|moira|karen|tessa|victoria|ava|serena|aria|jenny|susan|hazel|libby)\b|^google (us english|hindi)$/i;
+
+export function useInterviewAudio(text: string, language: string, autoVoice: RefObject<boolean>, sarvamConfigured?: boolean) {
   const [status, setStatus] = useState<AudioState>('idle');
   const [message, setMessage] = useState('');
   const [played, setPlayed] = useState(false);
@@ -33,7 +36,50 @@ export function useInterviewAudio(text: string, language: string, autoVoice: Ref
     setStatus(clip.current ? 'ready' : 'idle');
   }, [stopPlayback]);
 
+  const playDeviceVoice = useCallback(() => {
+    stopPlayback();
+    setOfferDeviceVoice(false);
+    const locale = language.toLowerCase();
+    const languagePrefix = locale.split('-')[0];
+    const voices = canUseDevice ? window.speechSynthesis.getVoices().filter(voice => femaleVoiceNames.test(voice.name)) : [];
+    const voice = voices.find(candidate => candidate.lang.toLowerCase() === locale)
+      ?? voices.find(candidate => candidate.lang.toLowerCase().split('-')[0] === languagePrefix);
+    if (!voice) {
+      setStatus('idle');
+      setMessage('A female voice for this language is unavailable on this device. You can read the text on screen.');
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+    utterance.onstart = () => {
+      if (deviceSpeech.current !== utterance) return;
+      setStatus('playing');
+      setPlayed(true);
+    };
+    utterance.onend = () => { deviceSpeech.current = null; setStatus(clip.current ? 'ready' : 'idle'); };
+    const unavailable = () => {
+      deviceSpeech.current = null;
+      setStatus('idle');
+      setMessage('Device audio is unavailable. You can read the text on screen.');
+    };
+    utterance.onerror = unavailable;
+    deviceSpeech.current = utterance;
+    setMessage('');
+    setStatus('loading');
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      unavailable();
+    }
+  }, [canUseDevice, language, stopPlayback, text]);
+
   const play = useCallback(async () => {
+    if (sarvamConfigured === false) {
+      playDeviceVoice();
+      return;
+    }
     stopPlayback();
     const controller = new AbortController();
     attempt.current = controller;
@@ -86,30 +132,7 @@ export function useInterviewAudio(text: string, language: string, autoVoice: Ref
         setMessage((error instanceof Error ? error.message : 'Interviewer audio is unavailable.') + ' You can read the text on screen.');
       }
     }
-  }, [language, stopPlayback, text]);
-
-  function playDeviceVoice() {
-    if (!canUseDevice) return;
-    stopPlayback();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language;
-    utterance.onstart = () => setStatus('playing');
-    utterance.onend = () => { deviceSpeech.current = null; setStatus(clip.current ? 'ready' : 'idle'); };
-    const unavailable = () => {
-      deviceSpeech.current = null;
-      setStatus('idle');
-      setMessage('Device audio is unavailable. You can read the text on screen.');
-    };
-    utterance.onerror = unavailable;
-    deviceSpeech.current = utterance;
-    setMessage('');
-    setStatus('loading');
-    try {
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      unavailable();
-    }
-  }
+  }, [language, playDeviceVoice, sarvamConfigured, stopPlayback, text]);
 
   useEffect(() => {
     setStatus('idle');

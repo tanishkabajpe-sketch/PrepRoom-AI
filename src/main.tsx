@@ -8,6 +8,7 @@ import { Feedback, InterviewRoom, type InterviewClock } from './Interview';
 import { api, blankSetup, demoSetup, setupStepCount, taskDescriptions, type Attempt, type Question, type Quiz, type QuizResult, type Report, type Session } from './model';
 import { Account, Dashboard, type AccountMode } from './Account';
 import { loadDemoAccounts, saveDemoReport, storeDemoAccounts, type DemoAccounts } from './demoAccounts';
+import { useBackgroundParallax } from './useBackgroundParallax';
 import './styles.css';
 
 type Screen = 'home' | 'account' | 'dashboard' | 'setup' | 'warmup' | 'quest-results' | 'briefing' | 'interview' | 'feedback';
@@ -17,6 +18,7 @@ const screenStep: Record<Exclude<Screen, 'home' | 'account' | 'dashboard'>, numb
 
 function App() {
   const [screen, setScreen] = useState<Screen>('home');
+  useBackgroundParallax(screen === 'home' || screen === 'account');
   const [accounts, setAccounts] = useState(loadDemoAccounts);
   const pendingPractice = useRef<{ type?: string } | null>(null);
   const [accountMode, setAccountMode] = useState<AccountMode>('login');

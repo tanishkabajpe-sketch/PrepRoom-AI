@@ -92,7 +92,7 @@ export function InterviewRoom({ translation, originalLanguage, question, index, 
   const recording = mic.status === 'recording';
   const micBusy = mic.status !== 'idle';
   const [autoPlay, setAutoPlay] = useState(autoVoice.current);
-  const audio = useInterviewAudio(introducing ? introduction : question.text, language, autoVoice);
+  const audio = useInterviewAudio(introducing ? introduction : question.text, originalLanguage, autoVoice, sarvamConfigured);
   const speaking = audio.status === 'playing';
   const loadingAudio = audio.status === 'loading';
   const [wasInterrupted, setWasInterrupted] = useState(false);
