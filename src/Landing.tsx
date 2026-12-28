@@ -12,13 +12,16 @@ export function Brand() {
   return <span className="brand"><span className="brand-icon"><AudioLines size={19} strokeWidth={2.4} /></span> PrepRoom<span className="brand-accent"> AI</span></span>;
 }
 
-export function Landing({ start, demo }: { start: (type?: string) => void; demo: () => void }) {
+export function Landing({ start, demo, account }: { start: (type?: string) => void; demo: () => void; account?: { label: string; open: () => void } }) {
   return <>
     <header className="site-header">
       <div className="container nav-inner">
         <a className="brand-link" href="#home" aria-label="PrepRoom AI home"><Brand /></a>
         <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#interview-types">Interview types</a></nav>
-        <button className="button primary nav-cta" onClick={() => start()}>Start Practice <ArrowRight size={16} /></button>
+        <div className="landing-actions">
+          {account && <button className="button secondary nav-cta" onClick={account.open}>{account.label}</button>}
+          <button className="button primary nav-cta" onClick={() => start()}>Start Practice <ArrowRight size={16} /></button>
+        </div>
       </div>
     </header>
     <main>
@@ -35,11 +38,10 @@ export function Landing({ start, demo }: { start: (type?: string) => void; demo:
             <div className="hero-foot"><GraduationCap size={18} /> Built for students and early-career applicants</div>
           </div>
           <div className="hero-art">
-            <Sparkles className="art-sparkle" size={28} strokeWidth={1.5} aria-hidden="true" />
             <div className="mock-window">
               <div className="mock-top"><span><span className="mock-icon"><AudioLines size={16} /></span> Interview room</span><span className="live"><i /> PRACTICE MODE</span></div>
               <div className="mock-photo">
-                <img src="/maya-illustrated.webp" alt="Maya, the virtual interviewer, seated at a desk" fetchPriority="high" />
+                <img src="/maya-editorial.webp" alt="Maya, the virtual interviewer, seated at a desk" fetchPriority="high" />
                 <span className="mock-person"><i /> Maya <b>·</b> AI Interviewer</span>
               </div>
               <div className="mock-controls">

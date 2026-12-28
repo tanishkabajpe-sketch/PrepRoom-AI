@@ -1,23 +1,9 @@
+import { useBrowserDictation } from './useBrowserDictation';
 import { ArrowRight, AudioLines, Check, CircleStop, Coins, Lightbulb, Clock3, Mic, MicOff, Pause, Play, RotateCcw, Send, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { Question, Report } from './model';
+import { maxRecordingSeconds, useAnswerRecording } from './useAnswerRecording';
 import { useInterviewAudio } from './useInterviewAudio';
-
-type RecognitionEvent = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
-type SpeechRecognizer = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: RecognitionEvent) => void) | null;
-  onend: (() => void) | null;
-  onaudiostart: (() => void) | null;
-  onaudioend: (() => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognizer; webkitSpeechRecognition?: new () => SpeechRecognizer };
 
 function microphoneIssue(supported: boolean) {
   if (!window.isSecureContext) return 'Microphone access needs HTTPS or localhost.';
@@ -28,17 +14,9 @@ function microphoneIssue(supported: boolean) {
   if ((doc.permissionsPolicy ?? doc.featurePolicy)?.allowsFeature('microphone') === false) {
     return 'This preview blocks microphone access. Open PrepRoom AI in its own browser tab.';
   }
-  if (!supported) return 'Speech recognition is unavailable in this browser. Try Chrome or Edge, or type your answer.';
+  if (!supported) return 'Audio recording is unavailable in this browser. You can type your answer.';
   return '';
 }
-
-const microphoneErrors: Record<string, string> = {
-  'not-allowed': 'Microphone permission was denied. Allow it in your browser’s site settings, then try again.',
-  'service-not-allowed': 'The browser’s speech service is blocked. Try Chrome or Edge in its own tab, or type your answer.',
-  'audio-capture': 'No working microphone was found. Check your input device and Windows microphone settings.',
-  'no-speech': 'No speech was detected. Try again and speak after the recording indicator appears.',
-  network: 'The browser’s speech service could not connect. Try again or type your answer.',
-};
 
 export type InterviewClock = { startedAt: number | null; elapsed: number };
 
@@ -57,8 +35,8 @@ function InterviewTimer({ clock }: { clock: InterviewClock }) {
   return <span className="room-timer"><Clock3 size={16} /><span>Elapsed</span><span role="timer" aria-label="Interview elapsed time">{display}</span></span>;
 }
 
-export function InterviewRoom({ question, index, total, retry, credits, language, autoVoice, clock, setClockPaused, spend, next, end, busy }: {
-  question: Question; index: number; total: number; retry: boolean; credits: number; language: string; autoVoice: RefObject<boolean>; clock: InterviewClock;
+export function InterviewRoom({ question, index, total, retry, credits, language, sarvamConfigured, autoVoice, clock, setClockPaused, spend, next, end, busy }: {
+  question: Question; index: number; total: number; retry: boolean; credits: number; language: string; sarvamConfigured?: boolean; autoVoice: RefObject<boolean>; clock: InterviewClock;
   setClockPaused: (paused: boolean) => void;
   spend: () => void; next: (answer: string, hintUsed: boolean) => void; end: () => void; busy: boolean;
 }) {
@@ -68,31 +46,22 @@ export function InterviewRoom({ question, index, total, retry, credits, language
     : 'Hi, I’m Maya, your virtual interviewer. I’ll ask a few questions to help you practice. Take a moment to think before you answer. You can speak or type your responses.';
   const [answer, setAnswer] = useState('');
   const [hintUsed, setHintUsed] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [recording, setRecording] = useState(false);
+  const receiveTranscript = (text: string) =>
+    setAnswer(current => [current.trim(), text].filter(Boolean).join(' ').slice(0, 6000));
+  const saaras = useAnswerRecording(language, receiveTranscript);
+  const browserDictation = useBrowserDictation(language, receiveTranscript);
+  const useBrowserMic = sarvamConfigured === false;
+  const mic = useBrowserMic ? browserDictation : saaras;
+  const recording = mic.status === 'recording';
+  const micBusy = mic.status !== 'idle';
   const [autoPlay, setAutoPlay] = useState(autoVoice.current);
   const audio = useInterviewAudio(introducing ? introduction : question.text, language, autoVoice);
   const speaking = audio.status === 'playing';
   const loadingAudio = audio.status === 'loading';
-  const [voiceMessage, setVoiceMessage] = useState('');
   const [roomAction, setRoomAction] = useState<'pause' | 'end'>('pause');
   const roomDialog = useRef<HTMLDialogElement>(null);
-  const recognition = useRef<SpeechRecognizer | null>(null);
   const questionTitle = useRef<HTMLHeadingElement>(null);
-  const browser = window as SpeechWindow;
-  const Recognizer = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-  const micIssue = microphoneIssue(Boolean(Recognizer));
-
-  useEffect(() => {
-    return () => {
-      const active = recognition.current;
-      if (active) {
-        active.onresult = active.onerror = active.onend = active.onaudiostart = active.onaudioend = null;
-        active.abort();
-      }
-
-    };
-  }, []);
+  const micIssue = microphoneIssue(mic.supported);
 
   useEffect(() => {
     questionTitle.current?.focus({ preventScroll: true });
@@ -100,20 +69,12 @@ export function InterviewRoom({ question, index, total, retry, credits, language
 
   function beginInterview() {
     audio.stop();
-    setVoiceMessage('');
     setIntroducing(false);
     setClockPaused(false);
   }
 
   function showRoomAction(action: 'pause' | 'end') {
-    const active = recognition.current;
-    if (active) {
-      active.onresult = active.onerror = active.onend = active.onaudiostart = active.onaudioend = null;
-      active.abort();
-      recognition.current = null;
-      setListening(false);
-      setRecording(false);
-    }
+    mic.cancel();
     audio.stop();
     setRoomAction(action);
     setClockPaused(true);
@@ -128,43 +89,10 @@ export function InterviewRoom({ question, index, total, retry, credits, language
   }
 
   function toggleMic() {
-    if (listening) {
-      recognition.current?.stop();
-      return;
-    }
-    if (!Recognizer || micIssue || introducing || busy) return;
+    if (recording) { mic.stop(); return; }
+    if (micIssue || introducing || busy || micBusy) return;
     audio.stop();
-    setVoiceMessage('');
-    try {
-      const instance = new Recognizer();
-      instance.lang = language;
-      instance.continuous = true;
-      instance.interimResults = false;
-      const existing = answer.trim();
-      instance.onresult = event => {
-        const transcript = Array.from(event.results, result => result[0].transcript.trim()).join(' ');
-        setAnswer([existing, transcript].filter(Boolean).join(' ').slice(0, 6000));
-      };
-      instance.onaudiostart = () => setRecording(true);
-      instance.onaudioend = () => setRecording(false);
-      instance.onend = () => { recognition.current = null; setListening(false); setRecording(false); };
-      instance.onerror = event => {
-        instance.onresult = instance.onerror = instance.onend = instance.onaudiostart = instance.onaudioend = null;
-        recognition.current = null;
-        setListening(false);
-        setRecording(false);
-        instance.abort();
-        setVoiceMessage(microphoneErrors[event.error] ?? 'Speech recognition could not finish. Try again or type your answer.');
-      };
-      recognition.current = instance;
-      setListening(true);
-      instance.start();
-    } catch {
-      recognition.current = null;
-      setListening(false);
-      setRecording(false);
-      setVoiceMessage('The microphone could not start. You can type your answer below.');
-    }
+    void mic.start();
   }
 
   return <section className="room">
@@ -180,7 +108,7 @@ export function InterviewRoom({ question, index, total, retry, credits, language
     <dialog ref={roomDialog} className="room-dialog" onClose={() => { if (!introducing) setClockPaused(false); }} aria-labelledby="room-dialog-title">
       <span className="icon-tile purple">{roomAction === 'pause' ? <Pause size={22} /> : <CircleStop size={22} />}</span>
       <h2 id="room-dialog-title">{roomAction === 'pause' ? 'Interview paused' : retry ? 'End this retry?' : 'End this interview?'}</h2>
-      <p>{roomAction === 'pause' ? 'Your draft and progress are saved for when you resume.' : retry ? 'You’ll return to your most recent feedback.' : 'Your report will include the answers you’ve already submitted.'}</p>
+      <p>{roomAction === 'pause' ? 'Your text draft and progress stay here. Any recording in progress is discarded.' : retry ? 'You’ll return to your most recent feedback.' : 'Your report will include the answers you’ve already submitted.'}</p>
       <div className="dialog-actions">
         <button className={`button ${roomAction === 'pause' ? 'primary' : 'secondary'}`} autoFocus onClick={() => roomDialog.current?.close()}><Play size={16} /> {roomAction === 'pause' ? 'Resume interview' : 'Keep practicing'}</button>
         {roomAction === 'end' && <button className="button danger" onClick={() => { roomDialog.current?.close(); end(); }}>Confirm end <ArrowRight size={16} /></button>}
@@ -190,24 +118,29 @@ export function InterviewRoom({ question, index, total, retry, credits, language
       <div className="video-panel">
         <div className="video-label"><span><AudioLines size={17} /> Virtual interviewer</span><span className="live"><i /> PRACTICE MODE</span></div>
         <div className={`video-image ${speaking ? 'speaking' : ''}`}>
-          <img src="/maya-illustrated.webp" alt="Maya, the virtual interviewer, seated at a desk" />
+          <img src="/maya-editorial.webp" alt="Maya, the virtual interviewer, seated at a desk" />
           <span className="mock-person"><i /> Maya <b>·</b> AI Interviewer</span>
           {recording && <span className="recording-status" role="status"><i /> Recording</span>}
           {speaking && <span className="speaking-status" role="status"><span className="speech-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span> Speaking</span>}
         </div>
         <div className="video-controls">
-          <button className="button" onClick={() => speaking || loadingAudio ? audio.stop() : void audio.play()} disabled={listening || busy}>
+          <button className="button" onClick={() => speaking || loadingAudio ? audio.stop() : void audio.play()} disabled={micBusy || busy}>
             {speaking || loadingAudio ? <VolumeX size={17} /> : <Volume2 size={17} />}
             {speaking ? 'Stop audio' : loadingAudio ? 'Cancel audio' : audio.played ? introducing ? 'Replay introduction' : 'Replay question' : introducing ? 'Hear introduction' : 'Hear question'}
           </button>
-          <button className="button audio-toggle" onClick={toggleAutoPlay} aria-pressed={autoPlay} disabled={listening || busy}>Auto-play</button>
-          <button className={'button mic-button ' + (listening ? 'recording' : '')} onClick={toggleMic} disabled={introducing || Boolean(micIssue) || busy} aria-pressed={listening}>{listening ? <MicOff size={17} /> : <Mic size={17} />} {listening ? 'Stop microphone' : 'Use microphone'}</button>
+          <button className="button audio-toggle" onClick={toggleAutoPlay} aria-pressed={autoPlay} disabled={micBusy || busy}>Auto-play</button>
+          <button className={'button mic-button ' + (recording ? 'recording' : '')} onClick={toggleMic} disabled={introducing || Boolean(micIssue) || busy || (micBusy && !recording)} aria-pressed={recording}>
+            {recording ? <MicOff size={17} /> : <Mic size={17} />} {recording ? 'Stop microphone' : 'Use microphone'}
+          </button>
+          {micBusy && <button className="button secondary" onClick={mic.cancel}>Cancel voice answer</button>}
         </div>
-        {listening && <p className="video-status" role="status">{recording ? 'Stop the microphone before submitting your answer.' : 'Waiting for microphone audio…'}</p>}
+        {!introducing && !micIssue && <p className="video-status">{useBrowserMic ? 'Sample mode uses browser dictation. Your browser may send audio to its speech service.' : `Audio is sent to Sarvam for transcription when you stop or reach ${maxRecordingSeconds} seconds. PrepRoom AI does not save recordings.`}</p>}
+        {mic.status === 'permission' && <p className="video-status" role="status">Waiting for microphone permission…</p>}
+        {mic.status === 'transcribing' && <p className="video-status" role="status">Transcribing your answer…</p>}
+        {mic.message && <p className="video-status" role="status">{mic.message}</p>}
         {loadingAudio && <p className="video-status" role="status">Preparing audio…</p>}
         {audio.message && <p className="video-status" role="status">{audio.message}</p>}
-        {audio.useDeviceVoice && !speaking && !loadingAudio && <button className="text-button device-voice" type="button" onClick={audio.useDeviceVoice} disabled={listening || busy}>Use device voice</button>}
-        {voiceMessage && <p className="video-status" role="status">{voiceMessage}</p>}
+        {audio.useDeviceVoice && !speaking && !loadingAudio && <button className="text-button device-voice" type="button" onClick={audio.useDeviceVoice} disabled={micBusy || busy}>Use device voice</button>}
         {!introducing && micIssue && <p className="video-status">{micIssue} {window.self !== window.top && <a href={window.location.href} target="_blank" rel="noreferrer">Open in a new tab</a>}</p>}
         {!introducing && !micIssue && window.self !== window.top && <p className="video-status">If microphone access is blocked here, <a href={window.location.href} target="_blank" rel="noreferrer">open in a new tab</a>.</p>}
       </div>
@@ -227,9 +160,9 @@ export function InterviewRoom({ question, index, total, retry, credits, language
         {hintUsed
           ? <div className="hint-tip" role="status"><Lightbulb size={19} /><span>{question.hint}</span></div>
           : <div className="hint-row"><button className="text-button" disabled={credits < 1 || busy} onClick={() => { spend(); setHintUsed(true); }}><Lightbulb size={17} /> Use Hint</button>{credits < 1 && <span>No hint coins left</span>}</div>}
-        <form onSubmit={event => { event.preventDefault(); if (answer.trim() && !listening && !busy) { audio.stop(); next(answer.trim(), hintUsed); } }}>
-          <label className="answer-label">Your answer<textarea rows={5} maxLength={6000} placeholder="Speak with the microphone or type your answer here…" value={answer} readOnly={listening || busy} onChange={event => setAnswer(event.target.value)} /></label>
-          <button className="button primary" disabled={!answer.trim() || listening || busy}>{busy ? 'Submitting…' : retry || index === total - 1 ? 'View feedback' : 'Submit answer'} <Send size={16} /></button>
+        <form onSubmit={event => { event.preventDefault(); if (answer.trim() && !micBusy && !busy) { audio.stop(); next(answer.trim(), hintUsed); } }}>
+          <label className="answer-label">Your answer<textarea rows={5} maxLength={6000} placeholder="Speak with the microphone or type your answer here…" value={answer} readOnly={micBusy || busy} onChange={event => setAnswer(event.target.value)} /></label>
+          <button className="button primary" disabled={!answer.trim() || micBusy || busy}>{busy ? 'Submitting…' : retry || index === total - 1 ? 'View feedback' : 'Submit answer'} <Send size={16} /></button>
         </form>
         </>}
       </div>

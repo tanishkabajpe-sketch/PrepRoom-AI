@@ -5,15 +5,23 @@ import { Brand, Landing } from './Landing';
 import { Briefing, QuestResults, SetupFlow, Warmup } from './SetupFlow';
 import { Feedback, InterviewRoom, type InterviewClock } from './Interview';
 import { api, blankSetup, demoSetup, setupStepCount, taskDescriptions, type Attempt, type Question, type Quiz, type QuizResult, type Report, type Session } from './model';
+import { Account, Dashboard, type AccountMode } from './Account';
+import { loadDemoAccounts, saveDemoReport, storeDemoAccounts, type DemoAccounts } from './demoAccounts';
 import './styles.css';
 
-type Screen = 'home' | 'setup' | 'warmup' | 'quest-results' | 'briefing' | 'interview' | 'feedback';
+type Screen = 'home' | 'account' | 'dashboard' | 'setup' | 'warmup' | 'quest-results' | 'briefing' | 'interview' | 'feedback';
 const totalInterviewQuestions = 3;
 const steps = ['Setup', 'Quest', 'Briefing', 'Interview', 'Feedback'];
-const screenStep: Record<Exclude<Screen, 'home'>, number> = { setup: 0, warmup: 1, 'quest-results': 1, briefing: 2, interview: 3, feedback: 4 };
+const screenStep: Record<Exclude<Screen, 'home' | 'account' | 'dashboard'>, number> = { setup: 0, warmup: 1, 'quest-results': 1, briefing: 2, interview: 3, feedback: 4 };
 
 function App() {
   const [screen, setScreen] = useState<Screen>('home');
+  const [accounts, setAccounts] = useState(loadDemoAccounts);
+  const pendingPractice = useRef<{ type?: string } | null>(null);
+  const [accountMode, setAccountMode] = useState<AccountMode>('login');
+  const [storageWarning, setStorageWarning] = useState(false);
+  const profile = accounts.profiles.find(item => item.id === accounts.activeId);
+  const sessionId = useRef<string | null>(null);
   const [stage, setStage] = useState(0);
   const [setup, setSetup] = useState(blankSetup);
   const [demo, setDemo] = useState(false);
@@ -35,7 +43,7 @@ function App() {
 
   useEffect(() => {
     if (screen !== 'home' && screen !== 'interview') {
-      const heading = document.querySelector<HTMLElement>(screen === 'warmup' ? '.quiz-question' : '.practice-main h1');
+      const heading = document.querySelector<HTMLElement>(screen === 'warmup' ? '.quiz-question' : 'main h1');
       if (heading) {
         heading.tabIndex = -1;
         heading.focus({ preventScroll: true });
@@ -47,6 +55,35 @@ function App() {
   useEffect(() => {
     void api<{ sarvamConfigured: boolean }>('capabilities').then(result => setSarvamConfigured(result.sarvamConfigured)).catch(() => {});
   }, []);
+
+  function updateAccounts(next: DemoAccounts) {
+    setAccounts(next);
+    setStorageWarning(!storeDemoAccounts(next));
+  }
+
+  function signIn(mode: AccountMode, email: string, name: string) {
+    const existing = accounts.profiles.find(item => item.email === email);
+    if (mode === 'login') {
+      if (!existing) return 'No demo profile uses that email in this browser. Choose Sign Up to create one.';
+      updateAccounts({ ...accounts, activeId: existing.id });
+    } else {
+      if (existing) return 'That demo email already has a profile. Choose Login to open it.';
+      if (!name) return 'Enter a display name.';
+      const newProfile = { id: crypto.randomUUID(), email, name, sessions: [] };
+      updateAccounts({ profiles: [...accounts.profiles, newProfile], activeId: newProfile.id });
+    }
+    const practice = pendingPractice.current;
+    pendingPractice.current = null;
+    if (practice) start(practice.type);
+    else setScreen('dashboard');
+    return '';
+  }
+
+  function saveReport(result: Report) {
+    if (!profile || !sessionId.current) return;
+    const updated = saveDemoReport(profile, sessionId.current, setup.role, setup.type, result);
+    updateAccounts({ ...accounts, profiles: accounts.profiles.map(item => item.id === updated.id ? updated : item) });
+  }
 
   function start(type?: string, isDemo = false) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -115,6 +152,7 @@ function App() {
   function enterInterview(mode: Session['source']) {
     void run(async () => {
       const session = await api<Session>('session', { ...setup, ...practiceContext, mode });
+      sessionId.current = crypto.randomUUID();
       setSource(session.source);
       autoVoice.current = false;
       setClock({ startedAt: null, elapsed: 0 });
@@ -131,6 +169,7 @@ function App() {
         const result = await api<Report>('report', { answers: updated });
         setAttempts(updated);
         setReport(result);
+        saveReport(result);
         setRetryIndex(null);
         setScreen('feedback');
         return;
@@ -156,21 +195,44 @@ function App() {
       return;
     }
     void run(async () => {
-      setReport(await api<Report>('report', { answers: attempts }));
+      const result = await api<Report>('report', { answers: attempts });
+      setReport(result);
+      saveReport(result);
       setScreen('feedback');
     });
   }
 
+  function requestPractice(type?: string) {
+    if (profile) { start(type); return; }
+    pendingPractice.current = { type };
+    setAccountMode('login');
+    setScreen('account');
+  }
+
+  function continueAsGuest() {
+    const type = pendingPractice.current?.type;
+    pendingPractice.current = null;
+    start(type);
+  }
+
   function goHome() {
+    pendingPractice.current = null;
     setError('');
     setScreen('home');
   }
 
-  if (screen === 'home') return <Landing start={start} demo={() => start(undefined, true)} />;
+  if (screen === 'account') return <Account mode={accountMode} setMode={setAccountMode} submit={signIn} guest={continueAsGuest} home={goHome} />;
+  if (screen === 'dashboard' && profile) return <Dashboard profile={profile} storageWarning={storageWarning} practice={() => start()} home={goHome}
+    signOut={() => { updateAccounts({ ...accounts, activeId: null }); goHome(); }} />;
+  if (screen === 'home' || screen === 'dashboard') return <Landing start={requestPractice} demo={() => start(undefined, true)}
+    account={{ label: profile ? 'Dashboard' : 'Login', open: () => { setAccountMode('login'); setScreen(profile ? 'dashboard' : 'account'); } }} />;
   return <div className="practice-app">
     <header className="site-header"><div className="container practice-nav">
       <button className="brand-link" onClick={goHome} disabled={busy}><Brand /></button>
-      <span className="sample-badge"><FlaskConical size={15} /> {source === 'sarvam' ? 'Sarvam questions' : source === 'sample' || demo ? 'Sample mode' : 'Interview practice'}</span>
+      <div className="landing-actions">
+        <span className="sample-badge"><FlaskConical size={15} /> {source === 'sarvam' ? 'Sarvam questions' : source === 'sample' || demo ? 'Sample mode' : 'Interview practice'}</span>
+        {profile && <button className="button secondary nav-cta" disabled={busy} onClick={() => setScreen('dashboard')}>Dashboard</button>}
+      </div>
     </div></header>
     <main className={'practice-main container ' + (screen === 'interview' || screen === 'feedback' ? 'wide' : '')}>
       <div className="practice-top">
@@ -183,8 +245,8 @@ function App() {
       {screen === 'setup' && <SetupFlow stage={stage} setup={setup} change={patch => setSetup(current => ({ ...current, ...patch }))} changeTasks={update => setSetup(current => ({ ...current, tasks: update(current.tasks) }))} next={nextSetup} sarvamConfigured={sarvamConfigured} skipQuiz={() => { setError(''); setScreen('briefing'); }} back={() => { setError(''); if (stage > 0) setStage(stage - 1); else goHome(); }} busy={busy} />}
       {screen === 'warmup' && quiz && <Warmup questions={quiz.questions} index={quizIndex} result={quizResults[quizIndex]} credits={credits} score={quizResults.filter(result => result.choice === result.correct).length} source={quiz.source} check={checkAnswer} next={nextQuiz} busy={busy} />}
       {screen === 'quest-results' && quiz && <QuestResults results={quizResults} total={quiz.questions.length} credits={credits} next={() => setScreen('briefing')} />}
-      {screen === 'briefing' && <Briefing setup={setup} credits={credits} demo={demo} start={enterInterview} busy={busy} />}
-      {screen === 'interview' && questions[index] && <InterviewRoom key={questions[index].id} question={questions[index]} index={index} total={totalInterviewQuestions} autoVoice={autoVoice} clock={clock} setClockPaused={setClockPaused} retry={retryIndex !== null} credits={credits} language={setup.language === 'Hindi' ? 'hi-IN' : 'en-US'} spend={() => setCredits(current => Math.max(0, current - 1))} next={submitAnswer} end={endInterview} busy={busy} />}
+      {screen === 'briefing' && <Briefing setup={setup} credits={credits} demo={demo} sarvamConfigured={sarvamConfigured} start={enterInterview} busy={busy} />}
+      {screen === 'interview' && questions[index] && <InterviewRoom key={questions[index].id} question={questions[index]} index={index} total={totalInterviewQuestions} autoVoice={autoVoice} sarvamConfigured={sarvamConfigured} clock={clock} setClockPaused={setClockPaused} retry={retryIndex !== null} credits={credits} language={setup.language === 'Hindi' ? 'hi-IN' : 'en-US'} spend={() => setCredits(current => Math.max(0, current - 1))} next={submitAnswer} end={endInterview} busy={busy} />}
       {screen === 'feedback' && <Feedback report={report} retry={position => { setRetryIndex(position); setClock({ startedAt: performance.now(), elapsed: 0 }); setScreen('interview'); }} start={() => start()} />}
     </main>
   </div>;
