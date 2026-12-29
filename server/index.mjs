@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { makeWarmup, readTaskContext, makeSession, makeFollowup } from './practice.mjs';
 
 import { documentTypes, maxFileBytes, readDocument, submitDocument } from './documents.mjs';
+import { generateInterviewerProfile, interviewerStyles } from './interviewers.mjs';
 import { synthesizeInterviewSpeech } from './voice.mjs';
-import { checkQuestAnswer, startQuest } from './quest.mjs';
+import { checkQuizAnswer, startQuiz } from './quiz.mjs';
+import { chooseQuestAction, startQuest } from './quest.mjs';
 import { generateInterviewQuestions, generateInterviewTurn, SarvamError } from './sarvam.mjs';
 
 try {
@@ -56,33 +58,41 @@ app.get('/api/documents/:id', async (request, response) => {
   response.set('Cache-Control', 'no-store').json(await readDocument(request.params.id));
 });
 app.post('/api/quest', async (request, response) => {
-  const { domain, tasks, language, mode = 'sarvam' } = request.body ?? {};
-  const task = readTaskContext(tasks);
-  if (typeof domain !== 'string' || !domain.trim() || domain.length > 100 || task === null ||
-    !['English', 'Hindi'].includes(language) || !['sarvam', 'sample'].includes(mode)) {
-    throw new SarvamError(400, 'Check the domain, document text, and quiz language.');
-  }
-  response.json(await startQuest({ domain: domain.trim(), task, language }, mode));
+  const body = request.body ?? {};
+  const { mode = 'sarvam' } = body;
+  if (!['sarvam', 'sample'].includes(mode)) throw new SarvamError(400, 'Choose a valid scenario mode.');
+  response.json(await startQuest(readScenario(body), mode, body.eventId));
 });
 app.post('/api/quest/:id/answer', (request, response) => {
+  response.json(chooseQuestAction(request.params.id, request.body?.choice));
+});
+app.post('/api/quiz', async (request, response) => {
+  const body = request.body ?? {};
+  const { mode = 'sarvam' } = body;
+  if (!['sarvam', 'sample'].includes(mode)) throw new SarvamError(400, 'Choose a valid quiz mode.');
+  response.json(await startQuiz(readScenario(body), mode));
+});
+app.post('/api/quiz/:id/answer', (request, response) => {
   const { questionId, choice } = request.body ?? {};
-  response.json(checkQuestAnswer(request.params.id, questionId, choice));
+  response.json(checkQuizAnswer(request.params.id, questionId, choice));
 });
 const maxConversationTurns = 10;
 
 function readScenario(body) {
   const { type, role, domain, organization, context = '', task: legacyTask, tasks, duration = 15,
-    experience = 'Student or fresher', language = 'English' } = body;
+    experience = 'Student or fresher', language = 'English', interviewerStyle } = body;
   const task = readTaskContext(tasks, legacyTask);
   const profile = { type, role, domain, organization, experience, language };
   const valid = Object.values(profile).every(value => typeof value === 'string' && value.length <= 100 && value.trim());
   if (!valid || task === null || typeof context !== 'string' || context.length > 1000 ||
+    (interviewerStyle !== undefined && !interviewerStyles.includes(interviewerStyle)) ||
     !Number.isInteger(duration) || duration < 5 || duration > 60 || !['English', 'Hindi'].includes(language)) {
     throw new SarvamError(400, 'Check your interview setup, experience, language, and task length.');
   }
   return {
     ...Object.fromEntries(Object.entries(profile).map(([field, value]) => [field, value.trim()])),
     context: context.trim(), task, durationMinutes: duration,
+    ...(interviewerStyle && { interviewerStyle }),
   };
 }
 
@@ -123,9 +133,23 @@ app.post('/api/interview/next-question', async (request, response) => {
   }
 });
 
+app.post('/api/interviewers/profile', async (request, response) => {
+  const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  response.once('close', disconnect);
+  try {
+    const profile = await generateInterviewerProfile(request.body ?? {}, controller.signal);
+    if (!controller.signal.aborted) response.set('Cache-Control', 'no-store').json(profile);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    response.off('close', disconnect);
+  }
+});
+
 app.post('/api/interview/speech', async (request, response) => {
-  const { text, language } = request.body ?? {};
-  const audio = await synthesizeInterviewSpeech(text, language);
+  const { text, language, voice } = request.body ?? {};
+  const audio = await synthesizeInterviewSpeech(text, language, voice);
   response.set('Cache-Control', 'no-store').type('audio/wav').send(audio);
 });
 app.post('/api/interview/transcribe', express.raw({ type: recordingTypes, limit: maxRecordingBytes, inflate: false }), async (request, response) => {

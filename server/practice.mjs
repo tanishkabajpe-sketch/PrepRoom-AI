@@ -151,7 +151,7 @@ export function makeReport(answers) {
     const specificity = 40 + (specific ? 40 : 0) + (action ? 12 : 0);
     const structure = 43 + (words >= 18 ? 15 : 0) + (outcome ? 30 : 0) + (action ? 10 : 0);
     return {
-      question, answer, hintUsed, clarity, specificity, structure,
+      question, answer, hintUsed, clarity, specificity, structureScore: structure,
       score: Math.round((clarity + specificity + structure) / 3),
       strength: action ? 'You described the example from your own perspective.' : 'You made an initial attempt at explaining your approach.',
       improvement: words < 18
@@ -165,6 +165,6 @@ export function makeReport(answers) {
   return { entries, score: average('score'), metrics: [
     { label: 'Clarity', score: average('clarity') },
     { label: 'Specificity', score: average('specificity') },
-    { label: 'Structure', score: average('structure') },
+    { label: 'Structure', score: average('structureScore') },
   ] };
 }

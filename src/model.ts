@@ -1,3 +1,11 @@
+import type events from '../shared/quest-events.json';
+
+export type QuestEventId = keyof typeof events;
+export type PracticeSource = 'sample' | 'sarvam';
+export type QuizQuestion = { id: string; text: string; options: string[]; context?: string };
+export type QuizResult = { choice: number; correct: number; explanation: string; topic: string };
+export type Quiz = { id: string; source: PracticeSource; questions: QuizQuestion[] };
+
 export type InterviewTask = { id: string; text: string; confirmed?: boolean; file?: File };
 export type Setup = { type: string; domain: string; role: string; experience: string; language: string; duration: number; organization: string; context: string; tasks: InterviewTask[] };
 export const maxTasks = 5;
@@ -5,9 +13,13 @@ export const maxTaskLength = 3500;
 export const setupStepCount = 5;
 export type Question = { id: string; text: string; hint: string; context?: string };
 export type Attempt = { question: Question; answer: string; hintUsed: boolean; skipped?: boolean };
-export type QuizQuestion = { id: string; text: string; options: string[]; context?: string };
-export type QuizResult = { choice: number; correct: number; explanation: string; topic: string };
-export type Quiz = { id: string; source: 'sample' | 'sarvam'; questions: QuizQuestion[] };
+export type QuestEffect = 'countdown' | 'visitor-leaves' | 'task-complete' | 'queue-builds';
+export type QuestScenario = { eventId: QuestEventId; title: string; situation: string; actions: string[]; context?: string };
+export type QuestOutcome = {
+  choice: number; bestIndex: number; solved: boolean;
+  effect: QuestEffect; consequence: string; explanation: string; dialogue?: string[];
+};
+export type Quest = { id: string; source: PracticeSource; scenario: QuestScenario };
 export type DocumentResult = { status: 'processing' } | { status: 'complete'; text: string; partial: boolean; truncated: boolean };
 export type Session =
   | { opener: Question; main: Question; source: 'sample' }

@@ -22,8 +22,8 @@ function TaskPreview({ file }: { file: File }) {
   </div>;
 }
 
-function TaskEditor({ task, number, language, update, remove }: {
-  task: InterviewTask; number: number; language: string; update: (patch: Partial<InterviewTask>) => void; remove: () => void;
+function TaskEditor({ task, number, language, canExtract, update, remove }: {
+  task: InterviewTask; number: number; language: string; canExtract: boolean; update: (patch: Partial<InterviewTask>) => void; remove: () => void;
 }) {
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -86,8 +86,9 @@ function TaskEditor({ task, number, language, update, remove }: {
       return;
     }
     setError('');
+    setNotice('');
     update({ file, confirmed: false });
-    void extract(file);
+    if (canExtract) void extract(file);
   }
 
   return <fieldset className="assignment">
@@ -125,19 +126,20 @@ function TaskEditor({ task, number, language, update, remove }: {
       {processing && <button type="button" className="button secondary" onClick={enterManually}>Enter text manually</button>}
       {!processing && !task.confirmed && task.text.trim() && <button type="button" className="button primary" disabled={task.text.length > maxTaskLength} onClick={() => update({ confirmed: true })}><Check size={16} /> Confirm text</button>}
       {!processing && task.file && !task.confirmed && !task.text.trim() && <button type="button" className="button secondary" onClick={() => update({ confirmed: true })}>Keep preview only</button>}
-      {!processing && task.file && !task.confirmed && <button type="button" className="text-button" onClick={() => task.file && void extract(task.file)}>Extract text again</button>}
+      {canExtract && !processing && task.file && !task.confirmed && <button type="button" className="text-button" onClick={() => task.file && void extract(task.file)}>{error ? 'Extract text again' : 'Extract text'}</button>}
       <button type="button" className="text-button" onClick={remove}><Trash2 size={15} /> Remove task {number}</button>
     </div>
   </fieldset>;
 }
 
-export function TaskEntry({ tasks, language, change }: {
-  tasks: InterviewTask[]; language: string; change: (update: (current: InterviewTask[]) => InterviewTask[]) => void;
+export function TaskEntry({ tasks, language, canExtract, change }: {
+  tasks: InterviewTask[]; language: string; canExtract: boolean; change: (update: (current: InterviewTask[]) => InterviewTask[]) => void;
 }) {
   return <div className="fields">
-    <p className="assignment-note">Uploads are sent to Sarvam Document AI. Review and confirm the text you want to use.</p>
+    <p className="assignment-note">{canExtract ? 'Uploads are sent to Sarvam Document AI. Review and confirm the text you want to use.'
+      : 'Automatic extraction is unavailable. You can preview your file and type or paste the assignment below.'}</p>
     {!tasks.length && <p className="assignment-note">No tasks added. Add one or continue to review.</p>}
-    {tasks.map((task, index) => <TaskEditor key={task.id} task={task} number={index + 1} language={language}
+    {tasks.map((task, index) => <TaskEditor key={task.id} task={task} number={index + 1} language={language} canExtract={canExtract}
       update={patch => change(current => current.map(item => item.id === task.id ? { ...item, ...patch } : item))}
       remove={() => change(current => current.filter(item => item.id !== task.id))} />)}
     {tasks.length < maxTasks && <button className="button secondary add-assignment" type="button" onClick={() => {

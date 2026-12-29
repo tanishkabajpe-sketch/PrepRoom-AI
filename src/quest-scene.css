@@ -1,0 +1,289 @@
+.quest-animation {
+  margin-top: 12px;
+  border: 1px solid #d7ae9b45;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #221916;
+}
+.quest-stage {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 2 / 1;
+  background: #261e1b var(--quest-venue) center / cover;
+}
+.quest-display {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px 7px;
+  width: min(39%, 245px);
+  padding: 6px;
+  border: 1px solid #cba99063;
+  border-radius: 5px;
+  background: #151112ed;
+  color: var(--gold);
+  text-align: center;
+  font-size: clamp(9px, 2.1vw, 13px);
+  font-weight: 750;
+  line-height: 1.25;
+}
+.quest-display svg { width: clamp(12px, 2.1vw, 16px); }
+.quest-animation[data-effect="task-complete"] .quest-display {
+  color: var(--mint);
+}
+.quest-stage-sign {
+  position: absolute;
+  top: 55%;
+  right: 5%;
+  padding: 4px 6px;
+  border-radius: 3px;
+  background: #211923e8;
+  color: var(--gold);
+  font-size: clamp(9px, 2vw, 12px);
+  font-weight: 750;
+}
+.quest-cast {
+  position: absolute;
+  width: 32%;
+  aspect-ratio: 1;
+  left: var(--cast-x);
+  bottom: var(--cast-y, -1%);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.quest-cast-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-image: url('/quest-students.webp');
+  background-repeat: no-repeat;
+  background-size: 300% 200%;
+  background-position: var(--sprite-x) var(--sprite-y);
+}
+.quest-cast-shadow {
+  position: absolute;
+  z-index: -1;
+  left: 34%;
+  bottom: 8%;
+  width: 34%;
+  height: 7%;
+  border-radius: 50%;
+  background: #090607a6;
+  filter: blur(4px);
+}
+.host-man { --sprite-x: 0%; --sprite-y: 0%; --cast-x: 23%; --cast-y: 7%; }
+.host-woman { --sprite-x: 50%; --sprite-y: 0%; --cast-x: 37%; --cast-y: 3%; }
+.guest-one { --sprite-x: 100%; --sprite-y: 0%; --cast-x: 58%; --cast-y: 0%; }
+.guest-two { --sprite-x: 0%; --sprite-y: 100%; --cast-x: 69%; --cast-y: 5%; }
+.guest-three { --sprite-x: 50%; --sprite-y: 100%; --cast-x: 80%; --cast-y: -1%; }
+.guest-four { --sprite-x: 100%; --sprite-y: 100%; --cast-x: 89%; --cast-y: 7%; }
+.quest-animation[data-effect="ready"] :is(.guest-three, .guest-four) { display: none; }
+.quest-animation[data-effect="countdown"] .host-man .quest-cast-sprite {
+  animation: quest-check-screen var(--scene-duration) ease-in-out both;
+}
+.quest-stage-timer {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 5px;
+  background: #ffffff20;
+}
+.quest-stage-timer span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--dusty-pink);
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: quest-stage-countdown var(--scene-duration) linear both;
+}
+.quest-animation[data-effect="task-complete"] .host-woman {
+  --cast-x: 43%;
+  animation: quest-host-steps-up 1.15s ease-out both;
+}
+.quest-animation[data-effect="task-complete"] :is(.guest-one, .guest-two) .quest-cast-sprite {
+  animation: quest-student-nods 1.45s ease-in-out 1.3s both;
+}
+.quest-animation[data-effect="task-complete"] :is(.guest-three, .guest-four) {
+  animation: quest-student-arrives 1.7s ease-out both;
+}
+.quest-animation[data-effect="visitor-leaves"] .guest-two {
+  opacity: 0;
+  animation: quest-student-exits var(--scene-duration) ease-in-out both;
+}
+.quest-animation[data-effect="visitor-leaves"] .host-woman .quest-cast-sprite {
+  animation: quest-check-screen var(--scene-duration) ease-in-out both;
+}
+.quest-animation[data-effect="queue-builds"] :is(.guest-one, .guest-two, .guest-three, .guest-four),
+.quest-animation[data-effect="countdown"] :is(.guest-three, .guest-four) {
+  animation: quest-student-arrives 1.65s ease-out both;
+}
+.quest-animation[data-effect="queue-builds"] .guest-one { --cast-x: 55%; animation-delay: .1s; }
+.quest-animation[data-effect="queue-builds"] .guest-two { --cast-x: 65%; animation-delay: .5s; }
+.quest-animation[data-effect="queue-builds"] .guest-three { --cast-x: 75%; animation-delay: .9s; }
+.quest-animation[data-effect="queue-builds"] .guest-four { --cast-x: 85%; animation-delay: 1.35s; }
+
+@keyframes quest-check-screen {
+  20%, 60% { transform: translate(7%, 2%) rotate(3deg); }
+  38%, 80% { transform: translate(1%, 0) rotate(-1.5deg); }
+}
+@keyframes quest-stage-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@keyframes quest-host-steps-up {
+  from { transform: translateX(-24%); }
+  35% { transform: translate(-13%, -4%) rotate(-2deg); }
+  65% { transform: translate(-6%, 0) rotate(1deg); }
+  to { transform: translateX(0); }
+}
+@keyframes quest-student-nods {
+  25%, 65% { transform: translateY(-4%) rotate(-2deg); }
+  40%, 85% { transform: none; }
+}
+@keyframes quest-student-exits {
+  0%, 28% { transform: none; opacity: 1; }
+  55% { transform: translate(27%, -5%) rotate(2deg); opacity: 1; }
+  68% { transform: translate(60%, 0) rotate(-2deg); opacity: .85; }
+  83%, 100% { transform: translate(135%, 0); opacity: 0; }
+}
+@keyframes quest-student-arrives {
+  from { transform: translateX(95%); opacity: 0; }
+  26% { transform: translate(64%, -5%) rotate(-2deg); opacity: .9; }
+  51% { transform: translate(38%, 0) rotate(2deg); }
+  74% { transform: translate(15%, -4%) rotate(-1deg); }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.quest-scene-outcome { scroll-margin-top: 12px; }
+.quest-your-action { color: var(--muted); }
+.quest-your-action strong { margin-inline-end: 5px; color: var(--ink); }
+.quest-replay-animation { margin-block-start: 7px; }
+@media (max-width: 540px) {
+  .quest-stage { aspect-ratio: 1.65 / 1; }
+  .quest-cast { width: 35%; }
+  .quest-display { top: 14%; width: 47%; padding: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-replay-animation { display: none; }
+}
+
+.quest-thinking {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  min-inline-size: 0;
+  margin: 14px 0 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.quest-thinking legend { padding-inline: 5px; color: var(--ink); font-weight: 720; font-size: 13px; }
+.quest-thinking .assignment-note { margin: 0; }
+.quest-thinking [role="timer"] { font-variant-numeric: tabular-nums; }
+.quest-dialogue { margin-block-start: 17px; }
+.quest-dialogue ul { display: grid; gap: 8px; list-style: none; margin: 10px 0 0; padding: 0; }
+.quest-dialogue li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--base);
+  overflow-wrap: anywhere;
+  animation: enter-card .24s ease-out both;
+}
+.quest-dialogue li:nth-child(2) { animation-delay: .16s; }
+.quest-dialogue li:nth-child(3) { animation-delay: .32s; }
+.quest-dialogue li strong { color: var(--dusty-pink); font-size: 12px; }
+.quest-dialogue li p { margin-block-start: 3px; }
+.quest-speaker-photo {
+  flex: 0 0 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #2d2225 url('/quest-students.webp') 50% 0 / 960% 640% no-repeat;
+}
+.quest-dialogue li:nth-child(2) .quest-speaker-photo { background-position-x: 13.6%; }
+.quest-dialogue li:nth-child(3) .quest-speaker-photo { background-position-x: 84%; }
+
+.quest-venue-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  color: var(--dusty-pink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.quest-animation[data-event="coding-workshop"] .quest-display { top: 17%; }
+.quest-lab-monitors {
+  position: absolute;
+  left: 27%;
+  right: 27%;
+  top: 39%;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.quest-lab-monitors i {
+  width: 11%;
+  aspect-ratio: 1.55;
+  border: 1px solid #75c1c67a;
+  border-radius: 3px;
+  background: #1538426e;
+  box-shadow: inset 0 0 9px #77c9c637;
+}
+.quest-lab-monitors i:nth-child(odd) { border-color: #f1a5a989; background: #441e29a1; }
+.quest-animation[data-effect="task-complete"] .quest-lab-monitors i:nth-child(even) {
+  background: #2b786785;
+  box-shadow: 0 0 12px #a9c5b361;
+  animation: quest-station-online var(--scene-duration) ease-out both;
+}
+@keyframes quest-station-online {
+  0%, 18% { opacity: .15; }
+  44% { opacity: .8; }
+}
+.quest-animation[data-event="cultural-showcase"] .quest-display {
+  left: 64%;
+  top: 7%;
+  width: 24%;
+}
+.quest-stage-light {
+  position: absolute;
+  width: 42%;
+  height: 80%;
+  top: 2%;
+  left: 5%;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 49% 40%, #ffca8048, transparent 69%);
+  opacity: 0;
+}
+.quest-animation[data-effect="task-complete"] .quest-stage-light {
+  opacity: 1;
+  animation: quest-stage-cue var(--scene-duration) ease-out both;
+}
+@keyframes quest-stage-cue { 0%, 38% { opacity: 0; } }
+.quest-animation[data-event="cultural-showcase"] .host-man { --cast-x: 43%; }
+.quest-animation[data-event="cultural-showcase"] .host-woman { --cast-x: 54%; }
+.quest-animation[data-event="cultural-showcase"][data-effect="task-complete"] .host-woman {
+  --cast-x: 30%;
+  animation: quest-performer-enters 1.8s ease-in-out both;
+}
+@keyframes quest-performer-enters {
+  from { transform: translateX(70%); }
+  32% { transform: translate(46%, -3%); }
+  65% { transform: translate(19%, 0); }
+  to { transform: translateX(0); }
+}
+@media (max-width: 540px) {
+  .quest-animation[data-event="cultural-showcase"] .quest-display { width: 27%; }
+  .quest-animation[data-event="coding-workshop"] .quest-display { top: 12%; }
+}

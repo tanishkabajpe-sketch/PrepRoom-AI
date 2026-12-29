@@ -23,7 +23,7 @@ npm start
 ## Try the sample journey
 
 - Choose **Start Practice** to set an interview type, domain, role, language, duration, and experience level. Add up to five assignment descriptions or skip task setup. Drop a JPG, PNG, or PDF onto a task or browse for the file. Sarvam Document AI fills the editor when extraction succeeds. Review, edit, and confirm the text. You can also type the assignment yourself or keep the attachment as a preview only.
-- Start **PrepRoom Quest** with one free hint coin. Generate five questions with Sarvam 105B, play the sample quiz, or skip to the interview briefing. Each correct answer earns another coin. The results show the score and topics to revise.
+- Start the warm-up with one free hint coin. Choose a five-question quiz or an illustrated scenario. Pick a prototype demo, coding workshop, or cultural showcase to set the scenario’s event and venue. Each correct quiz answer earns a coin. A scenario earns one coin when you find its best action. Both formats have sample and Sarvam 105B modes, and you can skip to the briefing.
 - In the room, read or listen to Maya’s introduction, then choose **Start interview**. The timer tracks elapsed time and stops when you pause. **Hear introduction** and **Hear question** request audio from Sarvam Bulbul. Turn on **Auto-play** to hear each new question automatically. Replay reuses the clip in the browser. If Bulbul fails, you can read the question or use device speech where supported. **Use microphone** requests permission and records in the browser. Stop to send the clip to Sarvam Saaras, or cancel to discard it. Recordings automatically stop and send at 29 seconds. Review and edit the transcript before submitting. You can type at any time when recording is idle.
 - Review the sample score, per-question notes, and your original answers. Retrying a question replaces its recorded answer and updates the report. Practice state lives in the current tab and resets on reload.
 
@@ -74,11 +74,11 @@ A successful response has `source: "sarvam"` and two question objects, `opener` 
 The integration uses the official [Sarvam quickstart](https://docs.sarvam.ai/api/getting-started/quickstart) and [chat completions reference](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2).
 
 
-## Assignment extraction and quiz generation
+## Assignment extraction and scenario generation
 
-Document AI and Sarvam question generation share the server’s `SARVAM_API_KEY`. Uploads up to 10 MB are sent to the Document AI Parse endpoint. The app polls for readable text, flags partial results, and lets students edit and confirm the text. Manual entry and sample interviews and quizzes work without an API key.
+Document AI and Sarvam question generation share the server’s `SARVAM_API_KEY`. Uploads up to 10 MB are sent to the Document AI Parse endpoint. The app polls for readable text, flags partial results, and lets students edit and confirm the text. Manual entry and sample interviews and scenarios work without an API key.
 
-Only confirmed descriptions go to the quiz and interview endpoints. Document AI sees the uploaded file itself. Pending document and quiz IDs live in server memory. Users can retry extraction or start a new quiz if the server restarts during practice.
+Only confirmed descriptions go to the scenario and interview endpoints. Document AI sees the uploaded file itself. Pending document and scenario IDs live in server memory. Users can retry extraction or start a new scenario if the server restarts during practice.
 
 See the [Document AI quickstart](https://docs.sarvam.ai/doc-ai/getting-started/quickstart-api) and [Parse response format](https://docs.sarvam.ai/doc-ai/parse/response-format).
 
@@ -86,11 +86,11 @@ See the [Document AI quickstart](https://docs.sarvam.ai/doc-ai/getting-started/q
 Interview audio uses the same server-side `SARVAM_API_KEY` as question generation. The app sends Maya’s introduction or current question to Bulbul only when a student plays it or enables auto-play. See the [Bulbul text-to-speech API reference](https://docs.sarvam.ai/api-reference/text-to-speech/convert).
 
 
-## Microphone and Sarvam quiz troubleshooting
+## Microphone and Sarvam scenario troubleshooting
 
 If the embedded preview blocks the microphone, open the app in its own Chrome or Edge tab. Allow microphone access in the site's browser settings. On Windows, also check **Settings → Privacy & security → Microphone** and allow the browser to access your microphone. You can type answers whenever browser speech recognition is unavailable.
 
-The quiz shows a sample option when the server has no Sarvam key. Set `SARVAM_API_KEY` in the server environment or your local ignored `.env`, then restart the server to enable generation. Keep the key out of the frontend, GitHub, and chat.
+PrepRoom Quest shows a sample option when the server has no Sarvam key. Set `SARVAM_API_KEY` in the server environment or your local ignored `.env`, then restart the server to enable generation. Keep the key out of the frontend, GitHub, and chat.
 
 
 Saaras uses the backend’s `SARVAM_API_KEY` and transcribes in the selected English or Hindi. PrepRoom AI holds audio in memory only as needed to record, send, and transcribe it. It does not write recordings to disk or save them with feedback. Audio sent to Sarvam is subject to its data handling policies. [Sarvam speech-to-text API](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe)
@@ -117,6 +117,6 @@ In live interviews, **Use Hint** requests one short hint from Sarvam 105B for th
 
 In a live Sarvam interview, Prism evaluates relevance, clarity, completeness, and whether the transcript includes a relevant example. The report displays its rubric probabilities and uses the three graded dimensions for the practice score when all submitted answers receive Prism ratings. The example probability is shown separately. Sarvam 105B writes supportive explanations and suggestions from the transcripts. Neither service receives audio, accent metadata, or hint usage for scoring. Partial or unavailable Prism results leave the original report score in place.
 
-The **Reading language** selector supports English, Hindi, Kannada, Tamil, Bengali, Gujarati, Malayalam, Marathi, Odia, Punjabi, and Telugu. Select a language and click **Translate** to send the displayed questions, hints, quiz explanations, or report text to Mayura. Use **Show original** to switch back. The interview audio language and original answer transcripts stay the same. Indian language pairs use English as an intermediate step because Mayura supports English to Indian language pairs.
+The **Reading language** selector supports English, Hindi, Kannada, Tamil, Bengali, Gujarati, Malayalam, Marathi, Odia, Punjabi, and Telugu. Select a language and click **Translate** to send the displayed questions, hints, scenario explanations, or report text to Mayura. Use **Show original** to switch back. The interview audio language and original answer transcripts stay the same. Indian language pairs use English as an intermediate step because Mayura supports English to Indian language pairs.
 
 Both services use the backend `SARVAM_API_KEY`. See the [Prism Decisions API](https://docs.sarvam.ai/api-reference/decisions/systemone) and [Mayura documentation](https://docs.sarvam.ai/api/api-guides-tutorials/models/mayura).

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type { InterviewAvatar } from './interviewers';
 import { readApiResponse } from './model';
 
 type AudioState = 'idle' | 'loading' | 'playing' | 'ready';
@@ -6,7 +7,11 @@ type AudioState = 'idle' | 'loading' | 'playing' | 'ready';
 // The browser voice API exposes names and languages, but no gender metadata.
 const femaleVoiceNames = /\b(female|zira|heera|swara|kalpana|samantha|lekha|moira|karen|tessa|victoria|ava|serena|aria|jenny|susan|hazel|libby)\b|^google (us english|hindi)$/i;
 
-export function useInterviewAudio(text: string, language: string, autoVoice: RefObject<boolean>, sarvamConfigured?: boolean) {
+const maleVoiceNames = /\b(male|david|mark|ravi|hemant|madhur|prabhat|daniel|alex|fred|tom|aaron|ryan|guy)\b/i;
+const previewAudio = new Map<string, Blob>();
+
+export function useInterviewAudio(text: string, language: string, autoVoice: RefObject<boolean>, sarvamConfigured?: boolean, voice: InterviewAvatar = 'maya', cachePreview = false) {
+  const cacheKey = JSON.stringify([voice, language, text]);
   const [status, setStatus] = useState<AudioState>('idle');
   const [message, setMessage] = useState('');
   const [played, setPlayed] = useState(false);
@@ -41,18 +46,19 @@ export function useInterviewAudio(text: string, language: string, autoVoice: Ref
     setOfferDeviceVoice(false);
     const locale = language.toLowerCase();
     const languagePrefix = locale.split('-')[0];
-    const voices = canUseDevice ? window.speechSynthesis.getVoices().filter(voice => femaleVoiceNames.test(voice.name)) : [];
-    const voice = voices.find(candidate => candidate.lang.toLowerCase() === locale)
+    const names = voice === 'aarav' ? maleVoiceNames : femaleVoiceNames;
+    const voices = canUseDevice ? window.speechSynthesis.getVoices().filter(candidate => names.test(candidate.name)) : [];
+    const deviceVoice = voices.find(candidate => candidate.lang.toLowerCase() === locale)
       ?? voices.find(candidate => candidate.lang.toLowerCase().split('-')[0] === languagePrefix);
-    if (!voice) {
+    if (!deviceVoice) {
       setStatus('idle');
-      setMessage('A female voice for this language is unavailable on this device. You can read the text on screen.');
+      setMessage(`A ${voice === 'aarav' ? 'male' : 'female'} voice for this language is unavailable on this device. You can read the text on screen.`);
       return;
     }
 
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
+    utterance.voice = deviceVoice;
+    utterance.lang = deviceVoice.lang;
     utterance.onstart = () => {
       if (deviceSpeech.current !== utterance) return;
       setStatus('playing');
@@ -73,7 +79,7 @@ export function useInterviewAudio(text: string, language: string, autoVoice: Ref
     } catch {
       unavailable();
     }
-  }, [canUseDevice, language, stopPlayback, text]);
+  }, [canUseDevice, language, stopPlayback, text, voice]);
 
   const play = useCallback(async () => {
     if (sarvamConfigured === false) {
@@ -90,15 +96,25 @@ export function useInterviewAudio(text: string, language: string, autoVoice: Ref
 
     try {
       if (!clip.current) {
-        const response = await fetch('/api/interview/speech', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, language: language === 'hi-IN' ? 'hi-IN' : 'en-IN' }),
-          signal,
-        });
-        if (!response.ok) await readApiResponse(response);
-        if (!response.headers.get('Content-Type')?.startsWith('audio/')) throw new Error('The server did not return playable audio.');
-        const blob = await response.blob();
-        signal.throwIfAborted();
+        let blob = previewAudio.get(cacheKey);
+        if (!blob) {
+          const response = await fetch('/api/interview/speech', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, language: language === 'hi-IN' ? 'hi-IN' : 'en-IN', voice }),
+            signal,
+          });
+          if (!response.ok) await readApiResponse(response);
+          if (!response.headers.get('Content-Type')?.startsWith('audio/')) throw new Error('The server did not return playable audio.');
+          blob = await response.blob();
+          signal.throwIfAborted();
+          if (cachePreview) {
+            if (previewAudio.size >= 8) {
+              const oldest = previewAudio.keys().next();
+              if (!oldest.done) previewAudio.delete(oldest.value);
+            }
+            previewAudio.set(cacheKey, blob);
+          }
+        }
         const url = URL.createObjectURL(blob);
         clip.current = { url, player: new Audio(url) };
       }
@@ -115,6 +131,7 @@ export function useInterviewAudio(text: string, language: string, autoVoice: Ref
         if (clip.current?.player === player) {
           URL.revokeObjectURL(clip.current.url);
           clip.current = null;
+          previewAudio.delete(cacheKey);
         }
         setStatus('idle');
         setOfferDeviceVoice(true);
@@ -132,7 +149,7 @@ export function useInterviewAudio(text: string, language: string, autoVoice: Ref
         setMessage((error instanceof Error ? error.message : 'Interviewer audio is unavailable.') + ' You can read the text on screen.');
       }
     }
-  }, [language, playDeviceVoice, sarvamConfigured, stopPlayback, text]);
+  }, [cacheKey, cachePreview, language, playDeviceVoice, sarvamConfigured, stopPlayback, text, voice]);
 
   useEffect(() => {
     setStatus('idle');

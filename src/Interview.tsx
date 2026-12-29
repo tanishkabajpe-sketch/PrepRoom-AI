@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import type { Question, Report } from './model';
 import { maxRecordingSeconds, useAnswerRecording } from './useAnswerRecording';
 import { useInterviewAudio } from './useInterviewAudio';
+import { interviewerPortraits, type InterviewerProfile } from './interviewers';
 
 function microphoneIssue(supported: boolean) {
   if (!window.isSecureContext) return 'Microphone access needs HTTPS or localhost.';
@@ -37,16 +38,14 @@ function InterviewTimer({ clock, duration }: { clock: InterviewClock; duration?:
   return <span className="room-timer"><Clock3 size={16} /><span>{duration === undefined ? 'Elapsed' : 'Remaining'}</span><span role="timer" aria-label={duration === undefined ? 'Interview elapsed time' : 'Interview time remaining'}>{display}</span></span>;
 }
 
-export function InterviewRoom({ translation, originalLanguage, question, index, total, duration, generating, interrupt, retry, credits, language, sarvamConfigured, autoVoice, clock, setClockPaused, requestHint, hasCachedHint, next, end, busy }: {
-  translation: TranslationOptions; originalLanguage: Language;
+export function InterviewRoom({ interviewer, translation, originalLanguage, question, index, total, duration, generating, interrupt, retry, credits, language, sarvamConfigured, autoVoice, clock, setClockPaused, requestHint, hasCachedHint, next, end, busy }: {
+  interviewer: InterviewerProfile; translation: TranslationOptions; originalLanguage: Language;
   question: Question; index: number; total: number; duration?: number; generating: boolean; interrupt: () => void; retry: boolean; credits: number; language: string; sarvamConfigured?: boolean; autoVoice: RefObject<boolean>; clock: InterviewClock;
   setClockPaused: (paused: boolean) => void;
   requestHint: (signal: AbortSignal) => Promise<string>; hasCachedHint: boolean; next: (answer: string, hintUsed: boolean, skipped?: boolean) => void; end: () => void; busy: boolean;
 }) {
   const [introducing, setIntroducing] = useState(!retry && index === 0);
-  const introduction = language === 'hi-IN'
-    ? 'नमस्ते, मैं माया हूँ, आपकी वर्चुअल इंटरव्यूअर। मैं आपसे कुछ सवाल पूछूँगी। सोचने के लिए समय लें। आप बोलकर या लिखकर जवाब दे सकते हैं।'
-    : 'Hi, I’m Maya, your virtual interviewer. I’ll ask a few questions to help you practice. Take a moment to think before you answer. You can speak or type your responses.';
+  const introduction = interviewer.introduction;
   const [answer, setAnswer] = useState('');
   const [hintUsed, setHintUsed] = useState(false);
   const [hint, setHint] = useState('');
@@ -92,9 +91,19 @@ export function InterviewRoom({ translation, originalLanguage, question, index, 
   const recording = mic.status === 'recording';
   const micBusy = mic.status !== 'idle';
   const [autoPlay, setAutoPlay] = useState(autoVoice.current);
-  const audio = useInterviewAudio(introducing ? introduction : question.text, originalLanguage, autoVoice, sarvamConfigured);
-  const speaking = audio.status === 'playing';
-  const loadingAudio = audio.status === 'loading';
+  const audio = useInterviewAudio(introducing ? introduction : question.text, originalLanguage, autoVoice, sarvamConfigured, interviewer.avatar);
+  const noAutoPlay = useRef(false);
+  const hintAudio = useInterviewAudio(hint, originalLanguage, noAutoPlay, sarvamConfigured, interviewer.avatar);
+  const questionAudioActive = audio.status === 'playing' || audio.status === 'loading';
+  const hintAudioActive = hintAudio.status === 'playing' || hintAudio.status === 'loading';
+  const speaking = audio.status === 'playing' || hintAudio.status === 'playing';
+  const loadingAudio = audio.status === 'loading' || hintAudio.status === 'loading';
+
+  function stopAudio() {
+    audio.stop();
+    hintAudio.stop();
+  }
+
   const [wasInterrupted, setWasInterrupted] = useState(false);
   const [roomAction, setRoomAction] = useState<'pause' | 'end'>('pause');
   const roomDialog = useRef<HTMLDialogElement>(null);
@@ -106,14 +115,14 @@ export function InterviewRoom({ translation, originalLanguage, question, index, 
   }, [introducing]);
 
   function beginInterview() {
-    audio.stop();
+    stopAudio();
     setIntroducing(false);
     setClockPaused(false);
   }
 
   function showRoomAction(action: 'pause' | 'end') {
     mic.cancel();
-    audio.stop();
+    stopAudio();
     hintRequest.current?.abort();
     hintRequest.current = null;
     setHintBusy(false);
@@ -128,13 +137,13 @@ export function InterviewRoom({ translation, originalLanguage, question, index, 
     autoVoice.current = !autoVoice.current;
     setAutoPlay(autoVoice.current);
     if (!autoVoice.current) audio.stop();
-    else if (!speaking && !loadingAudio) void audio.play();
+    else if (!questionAudioActive) { hintAudio.stop(); void audio.play(); }
   }
 
   function toggleMic() {
     if (recording) { mic.stop(); return; }
     if (micIssue || introducing || busy || micBusy) return;
-    audio.stop();
+    stopAudio();
     void mic.start();
   }
 
@@ -162,15 +171,15 @@ export function InterviewRoom({ translation, originalLanguage, question, index, 
       <div className="video-panel">
         <div className="video-label"><span><AudioLines size={17} /> Virtual interviewer</span><span className="live"><i /> PRACTICE MODE</span></div>
         <div className={`video-image ${speaking ? 'speaking' : ''}`}>
-          <img src="/maya-editorial.webp" alt="Maya, the virtual interviewer, seated at a desk" />
-          <span className="mock-person"><i /> Maya <b>·</b> AI Interviewer</span>
+          <img src={interviewerPortraits[interviewer.avatar]} alt={`${interviewer.name}, the virtual interviewer, seated at a desk`} />
+          <span className="mock-person"><i /> {interviewer.name} <b>·</b> AI Interviewer</span>
           {recording && <span className="recording-status" role="status"><i /> Recording</span>}
           {speaking && <span className="speaking-status" role="status"><span className="speech-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span> Speaking</span>}
         </div>
         <div className="video-controls">
-          <button className="button" onClick={() => speaking || loadingAudio ? audio.stop() : void audio.play()} disabled={micBusy || busy}>
-            {speaking || loadingAudio ? <VolumeX size={17} /> : <Volume2 size={17} />}
-            {speaking ? 'Stop audio' : loadingAudio ? 'Cancel audio' : audio.played ? introducing ? 'Replay introduction' : 'Replay question' : introducing ? 'Hear introduction' : 'Hear question'}
+          <button className="button" onClick={() => { if (questionAudioActive) audio.stop(); else { hintAudio.stop(); void audio.play(); } }} disabled={micBusy || busy}>
+            {questionAudioActive ? <VolumeX size={17} /> : <Volume2 size={17} />}
+            {audio.status === 'playing' ? 'Stop audio' : audio.status === 'loading' ? 'Cancel audio' : audio.played ? introducing ? 'Replay introduction' : 'Replay question' : introducing ? 'Hear introduction' : 'Hear question'}
           </button>
           <button className="button audio-toggle" onClick={toggleAutoPlay} aria-pressed={autoPlay} disabled={micBusy || busy}>Auto-play</button>
           <button className={'button mic-button ' + (recording ? 'recording' : '')} onClick={toggleMic} disabled={introducing || Boolean(micIssue) || busy || (micBusy && !recording)} aria-pressed={recording}>
@@ -191,8 +200,8 @@ export function InterviewRoom({ translation, originalLanguage, question, index, 
       <div className="room-answer">
         {introducing ? <>
           <span className="eyebrow">INTRODUCTION</span>
-          <h2 ref={questionTitle} tabIndex={-1}>Meet Maya</h2>
-          <p className="room-introduction" lang={language}>{introduction}</p>
+          <h2 ref={questionTitle} tabIndex={-1}>Meet {interviewer.name}</h2>
+          <p className="room-introduction" lang={originalLanguage}>{introduction}</p>
           <button className="button primary" onClick={beginInterview}>Start interview <ArrowRight size={17} /></button>
         </> : <>
         <div className="room-question-progress">
@@ -205,13 +214,24 @@ export function InterviewRoom({ translation, originalLanguage, question, index, 
         {question.context && <details className="task-context"><summary>View interview task</summary><p>{question.context}</p></details>}
         <div className="hint-row">
           {hintVisible
-            ? <button className="text-button" type="button" onClick={() => setHintVisible(false)}>Hide hint</button>
+            ? <button className="text-button" type="button" onClick={() => { hintAudio.stop(); setHintVisible(false); }}>Hide hint</button>
             : <button className="text-button" type="button" disabled={(credits < 1 && !hasCachedHint && !hint) || busy || hintBusy} onClick={() => void showHint()}><Lightbulb size={17} /> {hintBusy ? 'Preparing hint…' : hint || hasCachedHint ? 'Show hint again' : 'Use Hint'}</button>}
-          {credits < 1 && !retry && <><span>No hint coins left. Keep answering or skip.</span><button className="text-button" type="button" disabled={busy || hintBusy || micBusy} onClick={() => { audio.stop(); next('', hintUsed, true); }}>Skip question</button></>}
+          {credits < 1 && !retry && <><span>No hint coins left. Keep answering or skip.</span><button className="text-button" type="button" disabled={busy || hintBusy || micBusy} onClick={() => { stopAudio(); next('', hintUsed, true); }}>Skip question</button></>}
         </div>
-        {hintVisible && <div className="hint-tip" role="status"><Lightbulb size={19} /><span>{copy.read(hint, originalLanguage)}</span></div>}
+        {hintVisible && <>
+          <div className="hint-tip" role="status"><Lightbulb size={19} /><span>{copy.read(hint, originalLanguage)}</span></div>
+          <button className="text-button" type="button" disabled={micBusy || busy} onClick={() => {
+            if (hintAudioActive) hintAudio.stop();
+            else { audio.stop(); void hintAudio.play(); }
+          }}><Volume2 size={16} /> {hintAudioActive ? 'Stop hint audio' : 'Hear hint'}</button>
+          {hintAudio.message && <p className="video-status" role="status">{hintAudio.message}</p>}
+          {hintAudio.useDeviceVoice && !hintAudioActive && <button className="text-button" type="button" disabled={micBusy || busy} onClick={() => {
+            audio.stop();
+            hintAudio.useDeviceVoice?.();
+          }}>Use device voice for hint</button>}
+        </>}
         {hintError && <p className="error-text" role="alert">{hintError}</p>}
-        <form onSubmit={event => { event.preventDefault(); if (answer.trim() && !micBusy && !busy && !hintBusy) { audio.stop(); next(answer.trim(), hintUsed); } }}>
+        <form onSubmit={event => { event.preventDefault(); if (answer.trim() && !micBusy && !busy && !hintBusy) { stopAudio(); next(answer.trim(), hintUsed); } }}>
           <label className="answer-label">Your answer<textarea rows={5} maxLength={6000} placeholder="Speak with the microphone or type your answer here…" value={answer} readOnly={micBusy || busy} onChange={event => setAnswer(event.target.value)} /></label>
           <button className="button primary" disabled={!answer.trim() || micBusy || busy || hintBusy}>{generating ? 'Preparing next question…' : busy ? 'Submitting…' : retry || index === total - 1 ? 'View feedback' : 'Submit answer'} <Send size={16} /></button>
         </form>
