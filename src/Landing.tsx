@@ -75,7 +75,7 @@ export function Landing({ start, demo, account }: { start: (type?: string) => vo
         <div className="container">
           <div className="section-heading"><span className="eyebrow">HOW IT WORKS</span><h2>Practice from start to finish</h2></div>
           <div className="card-grid">
-            <Feature icon={Zap} color="purple" title="Play PrepRoom Quest">Solve quick challenges to earn hint coins for your interview.</Feature>
+            <Feature icon={Zap} color="purple" title="Play PrepRoom Quest">See how your choices play out and earn a hint coin for your interview.</Feature>
             <Feature icon={Mic} color="mint" title="Step into the room">Speak or type your answers and practice thinking through a follow-up.</Feature>
             <Feature icon={ChartNoAxesColumnIncreasing} color="peach" title="Review and retry">See what worked and retry the questions you want to improve.</Feature>
           </div>

@@ -3,18 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, FlaskConical } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 import { Brand, Landing } from './Landing';
-import { Briefing, QuestResults, SetupFlow, Warmup } from './SetupFlow';
+import { Briefing, SetupFlow } from './SetupFlow';
+import { QuestGame, QuestResults } from './Quest';
+import { QuizGame, QuizResults } from './Quiz';
+import { PracticeChoice } from './PracticeChoice';
 import { Feedback, InterviewRoom, type InterviewClock } from './Interview';
-import { api, blankSetup, demoSetup, setupStepCount, taskDescriptions, type Attempt, type Question, type Quiz, type QuizResult, type Report, type Session } from './model';
+import { api, blankSetup, demoSetup, setupStepCount, taskDescriptions, type Attempt, type Question, type PracticeSource, type Quest, type QuestEventId, type QuestOutcome, type Quiz, type QuizResult, type Report, type Session } from './model';
 import { Account, Dashboard, type AccountMode } from './Account';
 import { loadDemoAccounts, saveDemoReport, storeDemoAccounts, type DemoAccounts } from './demoAccounts';
 import { useBackgroundParallax } from './useBackgroundParallax';
+import { InterviewerSelection } from './InterviewerSelection';
+import { interviewerLocale, type InterviewerProfile } from './interviewers';
 import './styles.css';
 
-type Screen = 'home' | 'account' | 'dashboard' | 'setup' | 'warmup' | 'quest-results' | 'briefing' | 'interview' | 'feedback';
+type Screen = 'home' | 'account' | 'dashboard' | 'setup' | 'practice' | 'warmup' | 'quiz' | 'quiz-results' | 'quest-results' | 'briefing' | 'interviewer' | 'interview' | 'feedback';
 const sampleQuestionCount = 3;
-const steps = ['Setup', 'Quest', 'Briefing', 'Interview', 'Feedback'];
-const screenStep: Record<Exclude<Screen, 'home' | 'account' | 'dashboard'>, number> = { setup: 0, warmup: 1, 'quest-results': 1, briefing: 2, interview: 3, feedback: 4 };
+const steps = ['Setup', 'Quest', 'Briefing', 'Interviewer', 'Interview', 'Feedback'];
+const screenStep: Record<Exclude<Screen, 'home' | 'account' | 'dashboard'>, number> = { setup: 0, practice: 1, warmup: 1, quiz: 1, 'quiz-results': 1, 'quest-results': 1, briefing: 2, interviewer: 3, interview: 4, feedback: 5 };
 
 function App() {
   const [screen, setScreen] = useState<Screen>('home');
@@ -28,10 +33,15 @@ function App() {
   const [readingLanguage, setReadingLanguage] = useState<Language>('en-IN');
   const [stage, setStage] = useState(0);
   const [setup, setSetup] = useState(blankSetup);
+  const [interviewer, setInterviewer] = useState<InterviewerProfile | null>(null);
   const [demo, setDemo] = useState(false);
+  const [quest, setQuest] = useState<Quest | null>(null);
+  const [questOutcome, setQuestOutcome] = useState<QuestOutcome | null>(null);
+  const [questSolved, setQuestSolved] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [quizIndex, setQuizIndex] = useState(0);
   const [quizResults, setQuizResults] = useState<QuizResult[]>([]);
+  const warmupAnswerPending = useRef(false);
   const deliveredHints = useRef(new Map<string, string>());
   const [credits, setCredits] = useState(1);
   const autoVoice = useRef(false);
@@ -51,14 +61,14 @@ function App() {
 
   useEffect(() => {
     if (screen !== 'home' && screen !== 'interview') {
-      const heading = document.querySelector<HTMLElement>(screen === 'warmup' ? '.quiz-question' : 'main h1');
+      const heading = document.querySelector<HTMLElement>((screen === 'warmup' || screen === 'quiz') ? '.quiz-question' : 'main h1');
       if (heading) {
         heading.tabIndex = -1;
         heading.focus({ preventScroll: true });
       }
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [screen, stage, quizIndex, index]);
+  }, [screen, stage, index, quizIndex]);
 
   useEffect(() => {
     void api<{ sarvamConfigured: boolean }>('capabilities').then(result => setSarvamConfigured(result.sarvamConfigured)).catch(() => {});
@@ -97,7 +107,11 @@ function App() {
     history.replaceState(null, '', window.location.pathname + window.location.search);
     setSetup(isDemo ? demoSetup : { ...blankSetup, type: type ?? '' });
     setDemo(isDemo);
+    setInterviewer(null);
     setStage(0);
+    setQuest(null);
+    setQuestOutcome(null);
+    setQuestSolved(false);
     setQuiz(null);
     setQuizIndex(0);
     setQuizResults([]);
@@ -109,7 +123,7 @@ function App() {
     setReport(null);
     setSource(null);
     setError('');
-    setScreen(isDemo ? 'briefing' : 'setup');
+    setScreen(isDemo ? 'practice' : 'setup');
   }
 
   async function run(request: () => Promise<void>) {
@@ -121,32 +135,67 @@ function App() {
   }
 
   const translation = { target: readingLanguage, available: sarvamConfigured !== false };
-  const interviewLanguage = setup.language === 'Hindi' ? 'hi-IN' : 'en-IN';
+  const setupLanguage = setup.language === 'Hindi' ? 'Hindi' : 'English';
+  const sessionLanguage = interviewer?.language ?? setupLanguage;
+  const interviewLanguage = interviewerLocale(sessionLanguage);
   const practiceContext = { domain: setup.domain, tasks: taskDescriptions(setup.tasks) };
+  const sessionSetup = { ...setup, ...practiceContext, language: sessionLanguage, interviewerStyle: interviewer?.style };
 
-  function nextSetup(mode: 'sample' | 'sarvam' = 'sarvam') {
-    if (stage < setupStepCount - 1) { setStage(stage + 1); return; }
+  function nextSetup() {
+    if (stage < setupStepCount - 1) setStage(stage + 1);
+    else setScreen('practice');
+  }
+
+  function startScenario(mode: PracticeSource, eventId: QuestEventId) {
     void run(async () => {
-      const challenges = await api<Quiz>('quest', { ...practiceContext, language: setup.language, mode });
-      if (challenges.questions.length !== 5) throw new Error('The quiz did not contain five questions. Try again.');
-      setQuiz(challenges);
+      const game = await api<Quest>('quest', { ...sessionSetup, mode, eventId });
+      if (game.scenario.actions.length !== 4) throw new Error('The scenario needs four actions. Try again.');
+      setQuest(game);
       setScreen('warmup');
     });
   }
 
-  function checkAnswer(choice: number) {
-    if (!quiz || busy || quizResults[quizIndex]) return;
+  function startQuiz(mode: PracticeSource) {
     void run(async () => {
-      const result = await api<QuizResult>(`quest/${quiz.id}/answer`, { questionId: quiz.questions[quizIndex].id, choice });
-      setQuizResults(results => [...results, result]);
-      if (result.correct === result.choice) setCredits(current => current + 1);
+      const game = await api<Quiz>('quiz', { ...sessionSetup, mode });
+      if (game.questions.length !== 5) throw new Error('The quiz needs five questions. Try again.');
+      setQuiz(game);
+      setScreen('quiz');
     });
   }
 
-  function nextQuiz() {
+  function chooseQuizAnswer(choice: number) {
+    if (!quiz || busy || quizResults[quizIndex] || warmupAnswerPending.current) return;
+    warmupAnswerPending.current = true;
+    void run(async () => {
+      const result = await api<QuizResult>(`quiz/${quiz.id}/answer`, { questionId: quiz.questions[quizIndex].id, choice });
+      setQuizResults(results => [...results, result]);
+      if (result.correct === result.choice) setCredits(current => current + 1);
+    }).finally(() => { warmupAnswerPending.current = false; });
+  }
+
+  function nextQuizQuestion() {
     if (!quiz) return;
-    if (quizIndex === quiz.questions.length - 1) { setScreen('quest-results'); return; }
-    setQuizIndex(quizIndex + 1);
+    if (quizIndex === quiz.questions.length - 1) setScreen('quiz-results');
+    else setQuizIndex(quizIndex + 1);
+  }
+
+  function chooseQuestAction(choice: number) {
+    if (!quest || busy || questOutcome || warmupAnswerPending.current) return;
+    warmupAnswerPending.current = true;
+    void run(async () => {
+      const outcome = await api<QuestOutcome>(`quest/${quest.id}/answer`, { choice });
+      setQuestOutcome(outcome);
+      if (outcome.solved && !questSolved) {
+        setQuestSolved(true);
+        setCredits(current => current + 1);
+      }
+    }).finally(() => { warmupAnswerPending.current = false; });
+  }
+
+  function skipWarmup() {
+    setError('');
+    setScreen('briefing');
   }
 
   function setClockPaused(paused: boolean) {
@@ -161,8 +210,9 @@ function App() {
   }
 
   function enterInterview(mode: Session['source']) {
+    if (!interviewer || busy) return;
     void run(async () => {
-      const session = await api<Session>('session', { ...setup, ...practiceContext, mode, conversation: true });
+      const session = await api<Session>('session', { ...sessionSetup, mode, conversation: true });
       sessionId.current = crypto.randomUUID();
       setSource(session.source);
       autoVoice.current = false;
@@ -174,7 +224,7 @@ function App() {
   }
 
   async function finishInterview(answers: Attempt[]) {
-    const result = await api<Report>('report', { answers, mode: source ?? 'sample', setup: { ...setup, ...practiceContext } });
+    const result = await api<Report>('report', { answers, mode: source ?? 'sample', setup: sessionSetup });
     setAttempts(answers);
     setReport(result);
     saveReport(result);
@@ -202,7 +252,7 @@ function App() {
     try {
       const history = updated.map(({ question, answer, skipped }) => ({ question: question.text, answer, skipped }));
       const { question } = await api<{ question: Question | null }>('interview/next-question', {
-        setup: { ...setup, ...practiceContext }, history, remainingSeconds,
+        setup: sessionSetup, history, remainingSeconds,
       }, controller.signal);
       if (controller.signal.aborted) return;
       if (!question) {
@@ -230,7 +280,7 @@ function App() {
     if (cached) return cached;
     if (credits < 1) throw new Error('No hint coins left.');
     const hint = source === 'sarvam'
-      ? (await api<{ hint: string }>('interview/hint', { setup: { ...setup, ...practiceContext }, question: question.text }, signal)).hint
+      ? (await api<{ hint: string }>('interview/hint', { setup: sessionSetup, question: question.text }, signal)).hint
       : question.hint;
     signal.throwIfAborted();
     if (!hint?.trim()) throw new Error('A hint could not be delivered. Your credit was kept.');
@@ -258,7 +308,7 @@ function App() {
     }
     void run(async () => {
       if (index === 1) {
-        const followup = await api<Question>('follow-up', { answer, skipped, taskBased: Boolean(attempt.question.context), language: setup.language });
+        const followup = await api<Question>('follow-up', { answer, skipped, taskBased: Boolean(attempt.question.context), language: sessionLanguage });
         setQuestions([...questions, followup]);
       }
       setAttempts(updated);
@@ -318,15 +368,19 @@ function App() {
           ? <button className="text-button back-home" onClick={() => { setRetryIndex(null); setError(''); setScreen('feedback'); }} disabled={busy}><ArrowLeft size={15} /> Back to feedback</button>
           : <button className="text-button back-home" onClick={goHome} disabled={busy}><ArrowLeft size={15} /> Back to home</button>}
         <ol className="stepper" aria-label="Practice progress">{steps.map((label, i) => <li key={label} aria-current={i === screenStep[screen] ? 'step' : undefined} className={i === screenStep[screen] ? 'active' : i < screenStep[screen] ? 'complete' : ''}><span>{i < screenStep[screen] ? <Check size={13} /> : i + 1}</span>{label}</li>)}</ol>
-        {(screen === 'warmup' || screen === 'interview' || screen === 'feedback') &&
+        {(screen === 'warmup' || screen === 'quiz' || screen === 'interview' || screen === 'feedback') &&
           <LanguageSelector value={readingLanguage} change={setReadingLanguage} />}
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
-      {screen === 'setup' && <SetupFlow stage={stage} setup={setup} change={patch => setSetup(current => ({ ...current, ...patch }))} changeTasks={update => setSetup(current => ({ ...current, tasks: update(current.tasks) }))} next={nextSetup} sarvamConfigured={sarvamConfigured} skipQuiz={() => { setError(''); setScreen('briefing'); }} back={() => { setError(''); if (stage > 0) setStage(stage - 1); else goHome(); }} busy={busy} />}
-      {screen === 'warmup' && quiz && <Warmup translation={translation} originalLanguage={quiz.source === 'sarvam' ? interviewLanguage : 'en-IN'} questions={quiz.questions} index={quizIndex} result={quizResults[quizIndex]} credits={credits} score={quizResults.filter(result => result.choice === result.correct).length} source={quiz.source} check={checkAnswer} next={nextQuiz} busy={busy} />}
-      {screen === 'quest-results' && quiz && <QuestResults results={quizResults} total={quiz.questions.length} credits={credits} next={() => setScreen('briefing')} />}
-      {screen === 'briefing' && <Briefing setup={setup} credits={credits} demo={demo} sarvamConfigured={sarvamConfigured} start={enterInterview} busy={busy} />}
-      {screen === 'interview' && questions[index] && <InterviewRoom translation={translation} originalLanguage={interviewLanguage} key={questions[index].id} question={questions[index]} index={index} total={maxTurns} duration={source === 'sarvam' && retryIndex === null ? setup.duration : undefined} generating={generating} interrupt={interruptInterviewTurn} autoVoice={autoVoice} sarvamConfigured={sarvamConfigured} clock={clock} setClockPaused={setClockPaused} retry={retryIndex !== null} credits={credits} language={setup.language === 'Hindi' ? 'hi-IN' : 'en-US'} requestHint={requestHint} hasCachedHint={deliveredHints.current.has(questions[index].id)} next={submitAnswer} end={endInterview} busy={busy} />}
+      {screen === 'setup' && <SetupFlow stage={stage} setup={setup} change={patch => setSetup(current => ({ ...current, ...patch }))} changeTasks={update => setSetup(current => ({ ...current, tasks: update(current.tasks) }))} next={nextSetup} sarvamConfigured={sarvamConfigured} back={() => { setError(''); if (stage > 0) setStage(stage - 1); else goHome(); }} busy={busy} />}
+      {screen === 'practice' && <PracticeChoice startQuiz={startQuiz} startScenario={startScenario} skip={skipWarmup} back={() => { setError(''); if (demo) goHome(); else setScreen('setup'); }} busy={busy} sarvamConfigured={sarvamConfigured} />}
+      {screen === 'quiz' && quiz && <QuizGame questions={quiz.questions} index={quizIndex} result={quizResults[quizIndex]} credits={credits} score={quizResults.filter(result => result.choice === result.correct).length} source={quiz.source} translation={translation} originalLanguage={quiz.source === 'sarvam' ? interviewerLocale(setupLanguage) : 'en-IN'} check={chooseQuizAnswer} next={nextQuizQuestion} skip={skipWarmup} busy={busy} />}
+      {screen === 'quiz-results' && quiz && <QuizResults results={quizResults} total={quiz.questions.length} credits={credits} next={() => setScreen('briefing')} />}
+      {screen === 'warmup' && quest && <QuestGame quest={quest} outcome={questOutcome} credits={credits} solved={questSolved} translation={translation} language={quest.source === 'sarvam' ? interviewerLocale(setupLanguage) : 'en-IN'} choose={chooseQuestAction} replay={() => setQuestOutcome(null)} next={() => setScreen('quest-results')} skip={skipWarmup} busy={busy} />}
+      {screen === 'quest-results' && quest && <QuestResults solved={questSolved} credits={credits} next={() => setScreen('briefing')} />}
+      {screen === 'briefing' && <Briefing setup={setup} credits={credits} demo={demo} sarvamConfigured={sarvamConfigured} next={() => { setError(''); setScreen('interviewer'); }} />}
+      {screen === 'interviewer' && <InterviewerSelection language={setupLanguage} selected={interviewer} select={setInterviewer} start={enterInterview} back={() => { setError(''); setScreen('briefing'); }} sarvamConfigured={sarvamConfigured} demo={demo} busy={busy} />}
+      {screen === 'interview' && questions[index] && interviewer && <InterviewRoom interviewer={interviewer} translation={translation} originalLanguage={interviewLanguage} key={questions[index].id} question={questions[index]} index={index} total={maxTurns} duration={source === 'sarvam' && retryIndex === null ? setup.duration : undefined} generating={generating} interrupt={interruptInterviewTurn} autoVoice={autoVoice} sarvamConfigured={sarvamConfigured} clock={clock} setClockPaused={setClockPaused} retry={retryIndex !== null} credits={credits} language={sessionLanguage === 'Hindi' ? 'hi-IN' : 'en-US'} requestHint={requestHint} hasCachedHint={deliveredHints.current.has(questions[index].id)} next={submitAnswer} end={endInterview} busy={busy} />}
       {screen === 'feedback' && <Feedback translation={translation} originalLanguage={interviewLanguage} report={report} retry={position => { setRetryIndex(position); setClock({ startedAt: performance.now(), elapsed: 0 }); setScreen('interview'); }} start={() => start()} />}
     </main>
   </div>;

@@ -1,0 +1,20 @@
+{
+  "prototype-demo": {
+    "name": "Prototype Demo",
+    "venue": "Club demo room",
+    "theme": "Product showcase",
+    "image": "/quest-demo-room.webp"
+  },
+  "coding-workshop": {
+    "name": "Coding Workshop",
+    "venue": "Campus computer lab",
+    "theme": "Hands-on learning",
+    "image": "/quest-computer-lab.webp"
+  },
+  "cultural-showcase": {
+    "name": "Cultural Showcase",
+    "venue": "Auditorium backstage",
+    "theme": "Live performance",
+    "image": "/quest-auditorium.webp"
+  }
+}

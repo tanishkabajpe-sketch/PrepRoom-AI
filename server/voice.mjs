@@ -1,10 +1,12 @@
 import { SarvamError } from './sarvam.mjs';
 
+const speakers = new Map([['maya', 'simran_enhi_companion'], ['aarav', 'shubh_enhi_companion']]);
 const languages = new Set(['en-IN', 'hi-IN']);
 
-export async function synthesizeInterviewSpeech(text, language) {
-  if (typeof text !== 'string' || !text.trim() || text.length > 2500 || !languages.has(language)) {
-    throw new SarvamError(400, 'Choose a supported language and provide up to 2,500 characters of text.');
+export async function synthesizeInterviewSpeech(text, language, voice = 'maya') {
+  const speaker = speakers.get(voice);
+  if (typeof text !== 'string' || !text.trim() || text.length > 2500 || !languages.has(language) || !speaker) {
+    throw new SarvamError(400, 'Choose a supported voice and language and provide up to 2,500 characters of text.');
   }
   const key = process.env.SARVAM_API_KEY?.trim();
   if (!key) throw new SarvamError(503, 'Interviewer audio requires a Sarvam API key on the server.');
@@ -20,7 +22,7 @@ export async function synthesizeInterviewSpeech(text, language) {
       body: JSON.stringify({
         text: text.trim(),
         model: 'bulbul:v4-flash',
-        speaker: 'simran_enhi_companion',
+        speaker,
         language_code: language,
         output_audio_codec: 'wav',
       }),
